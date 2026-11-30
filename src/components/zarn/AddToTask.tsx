@@ -2,6 +2,7 @@
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {CheckCircle2} from 'lucide-react';
+import {queueAssignNotify} from '@/lib/zarn-task-notify-client';
 import type {ZMessage} from '@/lib/zarn';
 import {useZarn} from './ZarnProvider';
 import {Modal} from './Dialogs';
@@ -48,7 +49,7 @@ export default function AddToTask({m,onClose}:{m:ZMessage;onClose:()=>void}){
    const pid=projectId||null;
    const {data,error:err}=await db.from('zarn_tasks').insert({title:name.trim(),description:description.slice(0,4000),status,priority,due_at:due||null,project_id:pid,lead_id:leadId,created_by:me.user_id,position:Date.now()/1000}).select('id').single();
    if(err||!data)throw err;
-   if(assignees.length){const {error:e2}=await db.from('zarn_task_assignees').insert(assignees.map(u=>({task_id:(data as {id:string}).id,user_id:u,project_id:pid})));if(e2)throw e2;}
+   if(assignees.length){const taskId=(data as {id:string}).id;const {error:e2}=await db.from('zarn_task_assignees').insert(assignees.map(u=>({task_id:taskId,user_id:u,project_id:pid})));if(e2)throw e2;queueAssignNotify(assignees.map(u=>({task_id:taskId,user_id:u})));}
    void refreshDue();setDone(true);
   }catch{setError('Could not create that task. Try again.');setBusy(false);}
  }

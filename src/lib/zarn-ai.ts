@@ -2,6 +2,7 @@ import 'server-only';
 import {z} from 'zod';
 import {serviceClient} from '@/lib/supabase/server';
 import type {zarnMember} from '@/lib/zarn-server';
+import {notifyAssigned} from '@/lib/zarn-task-notify';
 
 type Me=NonNullable<Awaited<ReturnType<typeof zarnMember>>>;
 export type Msg={role:'system'|'user'|'assistant'|'tool';content:string;tool_calls?:ToolCall[];tool_call_id?:string};
@@ -342,7 +343,8 @@ export async function execute(me:Me,tool:string,raw:unknown):Promise<{reply:stri
   const p=createArgs.parse(raw);
   const {data,error}=await me.db.from('zarn_tasks').insert({title:p.title,description:p.description,status:p.status,priority:p.priority,start_at:p.start_at,due_at:p.due_at,project_id:p.project_id,created_by:me.user_id,position:Date.now()/1000}).select('id').single();
   if(error||!data)throw new Error('You can’t create tasks there.');
-  if(p.assignee_ids.length){const {error:e}=await me.db.from('zarn_task_assignees').insert(p.assignee_ids.map(u=>({task_id:data.id,user_id:u,project_id:p.project_id})));if(e)throw new Error('The task was created, but some people couldn’t be assigned (they may not be in that project).');}
+  if(p.assignee_ids.length){const {error:e}=await me.db.from('zarn_task_assignees').insert(p.assignee_ids.map(u=>({task_id:data.id,user_id:u,project_id:p.project_id})));if(e)throw new Error('The task was created, but some people couldn’t be assigned (they may not be in that project).');
+   await notifyAssigned(me,p.assignee_ids.map(u=>({task_id:data.id,user_id:u}))).catch(()=>0);}
   return {reply:`Created “${p.title}”.`};
  }
  if(tool==='create_tasks'){
@@ -350,8 +352,10 @@ export async function execute(me:Me,tool:string,raw:unknown):Promise<{reply:stri
   const rows=tasks.map((p,n)=>({id:crypto.randomUUID(),p,n}));
   const {error}=await me.db.from('zarn_tasks').insert(rows.map(({id,p,n})=>({id,title:p.title,description:p.description,status:p.status,priority:p.priority,start_at:p.start_at,due_at:p.due_at,project_id:p.project_id,created_by:me.user_id,position:base+n})));
   if(error)throw new Error('You can’t create tasks there.');
-  const {error:e}=await me.db.from('zarn_task_assignees').insert(rows.flatMap(({id,p})=>p.assignee_ids.map(u=>({task_id:id,user_id:u,project_id:p.project_id}))));
+  const links=rows.flatMap(({id,p})=>p.assignee_ids.map(u=>({task_id:id,user_id:u,project_id:p.project_id})));
+  const {error:e}=await me.db.from('zarn_task_assignees').insert(links);
   if(e)throw new Error(`The ${tasks.length} tasks were created, but some people couldn’t be assigned (they may not be in that project).`);
+  await notifyAssigned(me,links.map(({task_id,user_id})=>({task_id,user_id}))).catch(()=>0);
   return {reply:`Created ${tasks.length} tasks.`};
  }
  if(tool==='update_task'){
@@ -361,7 +365,12 @@ export async function execute(me:Me,tool:string,raw:unknown):Promise<{reply:stri
   if(!t)throw new Error('That task isn’t available any more.');
   if(Object.keys(patch).length){const {error}=await me.db.from('zarn_tasks').update({...patch,updated_at:new Date().toISOString()}).eq('id',p.task_id);if(error)throw new Error('Could not change that task.');}
   if(p.remove_ids.length)await me.db.from('zarn_task_assignees').delete().eq('task_id',p.task_id).in('user_id',p.remove_ids);
-  if(p.add_ids.length){const {error}=await me.db.from('zarn_task_assignees').upsert(p.add_ids.map(u=>({task_id:p.task_id,user_id:u,project_id:t.project_id})),{onConflict:'task_id,user_id',ignoreDuplicates:true});if(error)throw new Error('Could not assign them (they may not be in that project).');}
+  if(p.add_ids.length){
+   const {data:had}=await me.db.from('zarn_task_assignees').select('user_id').eq('task_id',p.task_id).in('user_id',p.add_ids);
+   const already=new Set((had??[]).map(r=>r.user_id as string));
+   const {error}=await me.db.from('zarn_task_assignees').upsert(p.add_ids.map(u=>({task_id:p.task_id,user_id:u,project_id:t.project_id})),{onConflict:'task_id,user_id',ignoreDuplicates:true});if(error)throw new Error('Could not assign them (they may not be in that project).');
+   await notifyAssigned(me,p.add_ids.filter(u=>!already.has(u)).map(u=>({task_id:p.task_id,user_id:u}))).catch(()=>0);
+  }
   return {reply:`Updated “${p.task_label}”.`};
  }
  if(tool==='send_message'||tool==='forward_message'){

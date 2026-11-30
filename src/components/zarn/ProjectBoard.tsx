@@ -8,6 +8,7 @@ import {Modal,PeoplePicker} from './Dialogs';
 import AddStatusDialog from './AddStatusDialog';
 import ProjectBrief from './ProjectBrief';
 import AssigneePicker from './AssigneePicker';
+import {queueAssignNotify} from '@/lib/zarn-task-notify-client';
 import {NewProject} from './Projects';
 import TemplateDialog from './Templates';
 import {Avatar,dayOf,timeOf} from './format';
@@ -140,7 +141,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
    const {data,error:err}=await db.from('zarn_tasks').insert({title:form.title.trim(),description:form.description,status:form.status,type:form.type.trim(),priority:form.priority,start_at:form.start_at||null,due_at:form.due_at||null,project_id:projectId,lead_id:leadId??null,created_by:me.user_id,position:Date.now()/1000}).select('*').single();
    if(err||!data)throw err;
    const t=data as Task;
-   if(form.assignees.length){const {error:e2}=await db.from('zarn_task_assignees').insert(form.assignees.map(u=>({task_id:t.id,user_id:u,project_id:projectId})));if(e2)throw e2;}
+   if(form.assignees.length){const {error:e2}=await db.from('zarn_task_assignees').insert(form.assignees.map(u=>({task_id:t.id,user_id:u,project_id:projectId})));if(e2)throw e2;queueAssignNotify(form.assignees.map(u=>({task_id:t.id,user_id:u})));}
    setTasks(ts=>[...ts,t]);setAssign(a=>({...a,[t.id]:form.assignees}));setForm(null);void refreshDue();
   }catch{setError('Could not create that task. Try again.');}finally{setBusy(false);}
  }
@@ -157,6 +158,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
   setAssign(a=>({...a,[t.id]:has?(a[t.id]??[]).filter(x=>x!==userId):[...(a[t.id]??[]),userId]}));
   const {error:err}=has?await db.from('zarn_task_assignees').delete().eq('task_id',t.id).eq('user_id',userId):await db.from('zarn_task_assignees').insert({task_id:t.id,user_id:userId,project_id:t.project_id});
   if(err)setAssign(a=>({...a,[t.id]:has?[...(a[t.id]??[]),userId]:(a[t.id]??[]).filter(x=>x!==userId)}));
+  else if(!has)queueAssignNotify([{task_id:t.id,user_id:userId}]);
   void refreshDue();
  }
  async function remove(taskId:string){setTasks(ts=>ts.filter(t=>t.id!==taskId));setOpen(null);await db.from('zarn_tasks').delete().eq('id',taskId);void refreshDue();}

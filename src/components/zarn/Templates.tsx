@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import {ArrowLeft,Check,LayoutTemplate,Pencil,Plus,Trash2} from 'lucide-react';
 import {useZarn} from './ZarnProvider';
+import {queueAssignNotify} from '@/lib/zarn-task-notify-client';
 import {Modal} from './Dialogs';
 import AssigneePicker from './AssigneePicker';
 import {useConfirm} from './ConfirmProvider';
@@ -38,6 +39,7 @@ export async function applyTemplate(db:Db,userId:string,items:TemplateItem[],tar
   const {error}=await db.from('zarn_task_assignees').insert(links.slice(i,i+200));
   if(error)throw new Error('The tasks were added, but some people couldn’t be assigned (they may not be in that project).');
  }
+ queueAssignNotify(links.map(({task_id,user_id})=>({task_id,user_id})));
  return rows.length;
 }
 
