@@ -1,21 +1,21 @@
 'use client';
 import {useCallback,useEffect,useState} from 'react';
-import {CalendarDays,KanbanSquare,Plus,Search,Trash2} from 'lucide-react';
+import {CalendarDays,KanbanSquare,Plus,Search,Trash2,X} from 'lucide-react';
 import {money,currencies} from '@/lib/crm';
-import {dealStages,sumBy,contactName,type Deal,type DealStage} from '@/lib/biz';
+import {dealStages,sumBy,contactName,billings,billingOf,contractTypes,contractStatuses,type Deal,type DealStage,type Billing,type ContractType,type ContractStatus} from '@/lib/biz';
 import {fmtDay,lagosToday} from '@/lib/zarn-care';
 import {Modal} from './Dialogs';
 import {useConfirm} from './ConfirmProvider';
 import {bizApi,sums} from './BizMoney';
 
 const stamp=()=>Date.now();
-type C={id:string;name:string;company:string;company_id:string|null;email:string};
+export type C={id:string;name:string;company:string;company_id:string|null;email:string};
 // Deals on a board: drag a card to move it. Won makes the contact a customer.
 export default function BizDeals(){
  const confirm=useConfirm();
- const [deals,setDeals]=useState<Deal[]|null>(null),[contacts,setContacts]=useState<C[]>([]),[err,setErr]=useState(''),[q,setQ]=useState('');
+ const [deals,setDeals]=useState<Deal[]|null>(null),[contacts,setContacts]=useState<C[]>([]),[services,setServices]=useState<{id:string;name:string}[]>([]),[err,setErr]=useState(''),[q,setQ]=useState('');
  const [edit,setEdit]=useState<Deal|{stage:DealStage}|null>(null),[drag,setDrag]=useState<string|null>(null),[over,setOver]=useState<string|null>(null);
- const load=useCallback(async()=>{try{const d=await bizApi<{deals:Deal[];contacts:C[]}>({action:'deals'});setDeals(d.deals);setContacts(d.contacts);setErr('');}catch(e){setErr((e as Error).message);setDeals([]);}},[]);
+ const load=useCallback(async()=>{try{const d=await bizApi<{deals:Deal[];contacts:C[];services:{id:string;name:string}[]}>({action:'deals'});setDeals(d.deals);setContacts(d.contacts);setServices(d.services??[]);setErr('');}catch(e){setErr((e as Error).message);setDeals([]);}},[]);
  useEffect(()=>{void (async()=>{await load();})();},[load]);
  const byId=new Map(contacts.map(c=>[c.id,c]));
  const t=q.trim().toLowerCase();
@@ -52,44 +52,66 @@ export default function BizDeals(){
       onClick={()=>setEdit(d)} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter')setEdit(d);}}>
       <b>{d.title}</b>
       {c&&<small>{contactName(c)}</small>}
-      <div className="zb-deal-foot">{d.value!=null&&<span className="zb-deal-val">{money(Number(d.value),d.currency)}</span>}{d.close_on&&<span className={late?'zb-out':''}><CalendarDays size={12}/>{fmtDay(d.close_on)}</span>}</div>
+      {d.services?.length>0&&<span className="zb-deal-svc">{d.services.slice(0,3).join(' · ')}</span>}
+      <div className="zb-deal-foot">{d.value!=null&&<span className="zb-deal-val">{money(Number(d.value),d.currency)}{billingOf(d.billing).per&&<small> {billingOf(d.billing).per}</small>}</span>}{d.close_on&&<span className={late?'zb-out':''}><CalendarDays size={12}/>{fmtDay(d.close_on)}</span>}</div>
       <select className="zb-deal-move" value={d.stage} onClick={e=>e.stopPropagation()} onChange={e=>void move(d.id,e.target.value as DealStage,null)} aria-label={`Move ${d.title}`}>{dealStages.map(x=><option key={x.key} value={x.key}>{x.label}</option>)}</select>
      </article>;})}
      <button type="button" className="zb-col-add" onClick={()=>setEdit({stage:s.key})}><Plus size={14}/>Add deal</button>
     </div>
    </section>;})}</div>}
-  {edit&&<DealDialog deal={'id' in edit?edit:null} stage={edit.stage} contacts={contacts} onDelete={'id' in edit?()=>{const d=edit;setEdit(null);void remove(d);}:undefined} onClose={()=>setEdit(null)} onDone={()=>{setEdit(null);void load();}}/>}
+  {edit&&<DealDialog deal={'id' in edit?edit:null} stage={edit.stage} contacts={contacts} services={services} onDelete={'id' in edit?()=>{const d=edit;setEdit(null);void remove(d);}:undefined} onClose={()=>setEdit(null)} onDone={()=>{setEdit(null);void load();}}/>}
  </div></div>;
 }
 
-function DealDialog({deal,stage,contacts,onDelete,onClose,onDone}:{deal:Deal|null;stage:DealStage;contacts:C[];onDelete?:()=>void;onClose:()=>void;onDone:()=>void}){
- const [v,setV]=useState({title:deal?.title??'',contact_id:deal?.contact_id??'',stage:deal?.stage??stage,value:deal?.value!=null?String(deal.value):'',currency:deal?.currency??'NGN',close_on:deal?.close_on??'',note:deal?.note??''});
- const [nc,setNc]=useState<{name:string;email:string;company:string}|null>(null),[busy,setBusy]=useState(false),[err,setErr]=useState('');
+// One deal: the piece of work, what we do, and the contract terms. Used on the board and on a contact's page.
+export function DealDialog({deal,stage,contacts,services,contactId,onDelete,onClose,onDone}:{deal:Deal|null;stage:DealStage;contacts:C[];services:{id:string;name:string}[];contactId?:string;onDelete?:()=>void;onClose:()=>void;onDone:()=>void}){
+ const [v,setV]=useState({title:deal?.title??'',contact_id:deal?.contact_id??contactId??'',stage:deal?.stage??stage,value:deal?.value!=null?String(deal.value):'',currency:deal?.currency??'NGN',close_on:deal?.close_on??'',note:deal?.note??'',
+  services:deal?.services??[],scope:deal?.scope??'',contract_type:(deal?.contract_type??'') as ContractType,billing:(deal?.billing??'one_time') as Billing,start_on:deal?.start_on??'',end_on:deal?.end_on??'',ongoing:deal?.ongoing??false,renew_on:deal?.renew_on??'',contract_status:(deal?.contract_status??'') as ContractStatus});
+ const [nc,setNc]=useState<{name:string;email:string;company:string}|null>(null),[busy,setBusy]=useState(false),[err,setErr]=useState(''),[svc,setSvc]=useState('');
  const f=(k:keyof typeof v)=>(e:React.ChangeEvent<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>)=>setV(x=>({...x,[k]:e.target.value}));
+ const known=[...new Set([...services.map(x=>x.name),...v.services])];
+ const toggle=(n:string)=>setV(x=>({...x,services:x.services.includes(n)?x.services.filter(s=>s!==n):[...x.services,n]}));
+ const addSvc=()=>{const n=svc.trim();if(!n)return;if(!v.services.some(s=>s.toLowerCase()===n.toLowerCase()))setV(x=>({...x,services:[...x.services,n]}));setSvc('');};
+ const per=billingOf(v.billing).per;
  async function save(e:React.FormEvent){e.preventDefault();setErr('');
   if(nc&&!nc.name.trim())return setErr('Enter the contact’s name.');
+  if(v.start_on&&v.end_on&&!v.ongoing&&v.end_on<v.start_on)return setErr('The end date is before the start date.');
   setBusy(true);
   try{
    const cid=nc?(await bizApi<{id:string}>({action:'contact_save',...nc})).id:v.contact_id||null;
    const value=v.value.trim()?Number(v.value.replace(/,/g,'')):null;
    const title=v.title.trim()||(nc?(nc.company||nc.name):contacts.find(c=>c.id===cid)?.company||contacts.find(c=>c.id===cid)?.name||'');
    if(!title){setErr('Name the deal.');setBusy(false);return;}
-   await bizApi({action:'deal_save',...(deal?{id:deal.id}:{}),title,contact_id:cid,stage:v.stage,value:value!=null&&value>=0?value:null,currency:v.currency,close_on:v.close_on||null,note:v.note});
+   await bizApi({action:'deal_save',...(deal?{id:deal.id}:{}),title,contact_id:cid,stage:v.stage,value:value!=null&&value>=0?value:null,currency:v.currency,close_on:v.close_on||null,note:v.note,
+    services:v.services,scope:v.scope,contract_type:v.contract_type,billing:v.billing,start_on:v.start_on||null,end_on:v.ongoing?null:v.end_on||null,ongoing:v.ongoing,renew_on:v.renew_on||null,contract_status:v.contract_status});
    onDone();
   }catch(x){setErr((x as Error).message);setBusy(false);}}
- return <Modal title={deal?deal.title:'New deal'} onClose={onClose}><form className="zn-modal-body" onSubmit={save}>
-  <label className="zn-label">Deal<input className="zn-input" value={v.title} maxLength={200} onChange={f('title')} placeholder="e.g. Bola Foods website" autoFocus={!deal}/></label>
-  {nc?<div className="zn-label">New contact <small>saved to Contacts{nc.company?', company saved to Companies':''}</small>
+ return <Modal title={deal?deal.title:'New deal'} onClose={onClose} wide><form className="zn-modal-body zb-dealform" onSubmit={save}>
+  <h4>The deal</h4>
+  <div className="zn-form-row"><label className="zn-label">Deal<input className="zn-input" value={v.title} maxLength={200} onChange={f('title')} placeholder="e.g. Bola Foods website" autoFocus={!deal}/></label>
+   <label className="zn-label">Stage<select className="zn-input" value={v.stage} onChange={f('stage')}>{dealStages.map(s=><option key={s.key} value={s.key}>{s.label}</option>)}</select></label></div>
+  {contactId?null:nc?<div className="zn-label">New contact <small>saved to Contacts{nc.company?', company saved to Companies':''}</small>
    <div className="zn-form-row"><input className="zn-input" placeholder="Name" value={nc.name} onChange={e=>setNc({...nc,name:e.target.value})}/><input className="zn-input" placeholder="Company" value={nc.company} onChange={e=>setNc({...nc,company:e.target.value})}/></div>
    <input className="zn-input" type="email" placeholder="Email (optional)" value={nc.email} onChange={e=>setNc({...nc,email:e.target.value})}/>
    <button type="button" className="zn-link zb-linkbtn" onClick={()=>setNc(null)}>Pick an existing contact instead</button></div>:
    <label className="zn-label">Contact<select className="zn-input" value={v.contact_id} onChange={f('contact_id')}><option value="">No contact yet</option>{contacts.map(c=><option key={c.id} value={c.id}>{contactName(c)}</option>)}</select>
     <button type="button" className="zn-link zb-linkbtn" onClick={()=>setNc({name:'',email:'',company:''})}>+ New contact</button></label>}
-  <div className="zn-form-row"><label className="zn-label">Value<input className="zn-input" inputMode="decimal" value={v.value} onChange={f('value')} placeholder="0"/></label>
+  <h4>What we do for them</h4>
+  <div className="zb-svcs">{known.map(n=><button key={n} type="button" className={v.services.includes(n)?'is-on':''} aria-pressed={v.services.includes(n)} onClick={()=>toggle(n)}>{n}{v.services.includes(n)&&<X size={12}/>}</button>)}
+   <span className="zb-svc-add"><input value={svc} onChange={e=>setSvc(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addSvc();}}} placeholder="+ Add a service" maxLength={80}/>{svc.trim()&&<button type="button" onClick={addSvc}>Add</button>}</span></div>
+  <label className="zn-label">Scope <small>what exactly is included</small><textarea className="zn-input zb-area" value={v.scope} maxLength={5000} onChange={f('scope')} placeholder="e.g. 5-page website, 2 rounds of changes, hosting for a year"/></label>
+  <h4>Contract</h4>
+  <div className="zn-form-row"><label className="zn-label">Contract type<select className="zn-input" value={v.contract_type} onChange={f('contract_type')}>{contractTypes.map(c=><option key={c.key} value={c.key}>{c.label}</option>)}</select></label>
+   <label className="zn-label">Billing<select className="zn-input" value={v.billing} onChange={f('billing')}>{billings.map(b=><option key={b.key} value={b.key}>{b.label}</option>)}</select></label></div>
+  <div className="zn-form-row"><label className="zn-label">{per?`Amount ${per.replace('/ ','per ')}`:'Amount'}<input className="zn-input" inputMode="decimal" value={v.value} onChange={f('value')} placeholder="0"/></label>
    <label className="zn-label">Currency<select className="zn-input" value={v.currency} onChange={f('currency')}>{currencies.map(c=><option key={c}>{c}</option>)}</select></label></div>
-  <div className="zn-form-row"><label className="zn-label">Stage<select className="zn-input" value={v.stage} onChange={f('stage')}>{dealStages.map(s=><option key={s.key} value={s.key}>{s.label}</option>)}</select></label>
-   <label className="zn-label">Expected close<input className="zn-input" type="date" value={v.close_on} onChange={f('close_on')}/></label></div>
-  <label className="zn-label">Notes<textarea className="zn-input zb-area" value={v.note} maxLength={5000} onChange={f('note')} placeholder="Scope, next step, who decides"/></label>
+  <div className="zn-form-row"><label className="zn-label">Starts<input className="zn-input" type="date" value={v.start_on} onChange={f('start_on')}/></label>
+   <label className="zn-label">Ends <label className="zb-inline-check"><input type="checkbox" checked={v.ongoing} onChange={e=>setV(x=>({...x,ongoing:e.target.checked}))}/>Ongoing</label>
+    <input className="zn-input" type="date" value={v.ongoing?'':v.end_on} disabled={v.ongoing} min={v.start_on||undefined} onChange={f('end_on')}/></label></div>
+  <div className="zn-form-row"><label className="zn-label">Renewal date<input className="zn-input" type="date" value={v.renew_on} onChange={f('renew_on')}/></label>
+   <label className="zn-label">Contract status<select className="zn-input" value={v.contract_status} onChange={f('contract_status')}>{contractStatuses.map(c=><option key={c.key} value={c.key}>{c.label}</option>)}</select></label></div>
+  <div className="zn-form-row"><label className="zn-label">Expected close<input className="zn-input" type="date" value={v.close_on} onChange={f('close_on')}/></label><span/></div>
+  <label className="zn-label">Notes<textarea className="zn-input zb-area" value={v.note} maxLength={5000} onChange={f('note')} placeholder="Next step, who decides, anything to remember"/></label>
   {err&&<p className="zb-err" role="alert">{err}</p>}
   <div className="zn-modal-foot">{onDelete&&<button type="button" className="zn-btn zb-danger-text zb-left" onClick={onDelete}><Trash2 size={15}/>Delete</button>}<button type="button" className="zn-btn" onClick={onClose}>Cancel</button><button type="submit" className="zn-btn is-primary" disabled={busy}>{busy?'Saving…':'Save'}</button></div>
  </form></Modal>;

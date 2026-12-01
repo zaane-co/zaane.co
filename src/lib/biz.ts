@@ -33,7 +33,20 @@ export const contactSources=['manual','form','import','referral','social','websi
 export const sourceName:Record<string,string>={manual:'Added by hand',form:'Lead form',import:'Imported',referral:'Referral',social:'Social media',website:'Website',event:'Event',other:'Other'};
 export type Contact={id:string;name:string;email:string;phone:string;company:string;company_id:string|null;job_title:string;website:string;social:string;address:string;city:string;country:string;tags:string[];source:string;note:string;customer:boolean;customer_since:string|null;archived_at:string|null;created_at:string;updated_at:string};
 export type Company={id:string;name:string;website:string;industry:string;email:string;phone:string;address:string;note:string;created_at:string};
-export type Deal={id:string;title:string;contact_id:string|null;company_id:string|null;stage:DealStage;position:number;value:number|null;currency:string;close_on:string|null;note:string;won_at:string|null;created_at:string;updated_at:string};
+export type Billing='one_time'|'monthly'|'quarterly'|'yearly';
+export type ContractType=''|'retainer'|'project'|'consulting'|'licence'|'other';
+export type ContractStatus=''|'active'|'paused'|'ended';
+export type Deal={id:string;title:string;contact_id:string|null;company_id:string|null;stage:DealStage;position:number;value:number|null;currency:string;close_on:string|null;note:string;won_at:string|null;created_at:string;updated_at:string;
+ services:string[];scope:string;contract_type:ContractType;billing:Billing;start_on:string|null;end_on:string|null;ongoing:boolean;renew_on:string|null;contract_status:ContractStatus};
+export const billings:{key:Billing;label:string;per:string}[]=[{key:'one_time',label:'One-time',per:''},{key:'monthly',label:'Monthly',per:'/ month'},{key:'quarterly',label:'Quarterly',per:'/ quarter'},{key:'yearly',label:'Yearly',per:'/ year'}];
+export const contractTypes:{key:ContractType;label:string}[]=[{key:'',label:'Not set'},{key:'retainer',label:'Retainer'},{key:'project',label:'Project'},{key:'consulting',label:'Consulting'},{key:'licence',label:'Licence or subscription'},{key:'other',label:'Other'}];
+export const contractStatuses:{key:ContractStatus;label:string;color:string}[]=[{key:'',label:'Not started',color:'#52525b'},{key:'active',label:'Active',color:'#16a34a'},{key:'paused',label:'Paused',color:'#d97706'},{key:'ended',label:'Ended',color:'#71717a'}];
+export const billingOf=(k:string)=>billings.find(b=>b.key===k)??billings[0];
+export const statusOf=(k:string)=>contractStatuses.find(c=>c.key===k)??contractStatuses[0];
+// What a recurring contract brings in per month, so different billing periods can be added up.
+export const monthly=(d:Pick<Deal,'value'|'billing'>)=>d.value==null?0:d.billing==='monthly'?Number(d.value):d.billing==='quarterly'?Number(d.value)/3:d.billing==='yearly'?Number(d.value)/12:0;
+export type Activity={id:string;contact_id:string;deal_id:string|null;kind:'note'|'call'|'meeting'|'email';body:string;happened_at:string;follow_up_on:string|null;by:string;created_at:string};
+export const activityKinds=[{key:'note',label:'Note'},{key:'call',label:'Call'},{key:'meeting',label:'Meeting'},{key:'email',label:'Email'}] as const;
 export const contactName=(c:Pick<Contact,'name'|'company'>|null|undefined)=>c?(c.company?`${c.company} (${c.name})`:c.name):'';
 // Contact fields a sheet can fill, with the column headings we recognise for each.
 export const importFields:{key:keyof Contact|'first'|'last';label:string;match:RegExp}[]=[

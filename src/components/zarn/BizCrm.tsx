@@ -3,8 +3,8 @@ import {useCallback,useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
 import {useRouter,useSearchParams} from 'next/navigation';
 import {Archive,ArchiveRestore,Building2,ClipboardList,FileSpreadsheet,FileText,Mail,Phone,Plus,Search,Trash2,Upload,UserRound,Users} from 'lucide-react';
-import {ago} from '@/lib/crm';
-import {contactSources,sourceName,importFields,sumBy,type Company,type Contact,type DealStage} from '@/lib/biz';
+import {ago,money} from '@/lib/crm';
+import {contactSources,sourceName,importFields,sumBy,stageOf,statusOf,billingOf,type Company,type Contact,type DealStage} from '@/lib/biz';
 import {fmtDay} from '@/lib/zarn-care';
 import {blankForm,blankQ,type Form} from '@/lib/form';
 import {useZarn} from './ZarnProvider';
@@ -12,7 +12,7 @@ import {useConfirm} from './ConfirmProvider';
 import {Modal} from './Dialogs';
 import {bizApi,sums} from './BizMoney';
 
-type DealLite={id:string;contact_id:string|null;company_id:string|null;stage:DealStage;value:number|null;currency:string};
+type DealLite={id:string;title:string;contact_id:string|null;company_id:string|null;stage:DealStage;value:number|null;currency:string;billing:string;services:string[];contract_status:string};
 type Data={contacts:Contact[];companies:Company[];deals:DealLite[]};
 // Everything the lead pages need, loaded once and reloaded after each change.
 function useCrm(){
@@ -31,7 +31,7 @@ export function BizContacts(){
  const {d,err,setErr,load}=useCrm();
  const [f,setF]=useState<'all'|'leads'|'customers'>('all'),[q,setQ]=useState(''),[edit,setEdit]=useState<Contact|'new'|null>(null),[imp,setImp]=useState(false),[busy,setBusy]=useState(false);
  const deep=params.get('c');
- useEffect(()=>{if(!deep||!d)return;const c=d.contacts.find(x=>x.id===deep);if(c)queueMicrotask(()=>setEdit(c));},[deep,d]);
+ useEffect(()=>{if(deep)router.replace(`/zarn/business/contacts/${deep}`);},[deep,router]);
  const list=useMemo(()=>{const t=q.trim().toLowerCase();return (d?.contacts??[]).filter(c=>(f==='all'||(f==='customers'?c.customer:!c.customer))&&(!t||`${c.name} ${c.email} ${c.company} ${c.phone} ${c.tags.join(' ')}`.toLowerCase().includes(t)));},[d,f,q]);
  async function remove(c:Contact){if(!await confirm({title:`Delete ${c.name}?`,message:'Their deals stay on the board without a contact.',confirm:'Delete',danger:true}))return;try{await bizApi({action:'contact_delete',id:c.id});void load();}catch(e){setErr((e as Error).message);}}
  // A ready-made lead form: the usual questions, open to anyone, adding each answer here as a contact with a new deal.
@@ -59,7 +59,7 @@ export function BizContacts(){
    {d===null?<p className="zn-note">Loading…</p>:!list.length?(q?<p className="zn-note">Nobody matches.</p>:<Empty icon={<Users size={22}/>} title="No contacts yet" body="Add someone, import a sheet from Excel or Google Sheets, or share a lead form."><div className="zb-acts"><button type="button" className="zn-btn" onClick={()=>setImp(true)}><Upload size={15}/>Import sheet</button><button type="button" className="zn-btn is-primary" onClick={()=>setEdit('new')}><Plus size={15}/>Add contact</button></div></Empty>):
     <ul className="zb-rows">{list.map(c=><li key={c.id}>
      <span className="zb-avatar" style={{background:hue(c.name)}}>{initial(c.name)}</span>
-     <button type="button" className="zb-main zb-plain" onClick={()=>setEdit(c)}><b>{c.name}{c.job_title?<span className="zb-sub"> · {c.job_title}</span>:null}</b><small>{[c.company,c.email,c.phone,sourceName[c.source],ago(c.created_at)].filter(Boolean).join(' · ')}</small></button>
+     <Link className="zb-main zb-plain" href={`/zarn/business/contacts/${c.id}`}><b>{c.name}{c.job_title?<span className="zb-sub"> · {c.job_title}</span>:null}</b><small>{[c.company,c.email,c.phone,sourceName[c.source],ago(c.created_at)].filter(Boolean).join(' · ')}</small></Link>
      {c.tags.length>0&&<span className="zb-tags">{c.tags.slice(0,3).map(t=><i key={t}>{t}</i>)}</span>}
      {c.customer&&<span className="zb-badge" style={{background:c.archived_at?'#52525b':'#16a34a'}}>{c.archived_at?'Archived':'Customer'}</span>}
      <span className="zb-row-acts">
@@ -75,7 +75,7 @@ export function BizContacts(){
 
 // Companies: made automatically from the company name on a contact, or added here.
 export function BizCompanies(){
- const confirm=useConfirm();
+ const confirm=useConfirm(),router=useRouter();
  const {d,err,setErr,load}=useCrm();
  const [q,setQ]=useState(''),[edit,setEdit]=useState<Company|'new'|null>(null),[contact,setContact]=useState<Contact|null>(null);
  const rows=useMemo(()=>{const t=q.trim().toLowerCase();return (d?.companies??[]).filter(c=>!t||`${c.name} ${c.industry} ${c.website}`.toLowerCase().includes(t)).map(c=>{
@@ -96,7 +96,7 @@ export function BizCompanies(){
      {c.customer&&<span className="zb-badge" style={{background:'#16a34a'}}>Customer</span>}
      <span className="zb-row-acts"><button type="button" className="zb-ic" aria-label="Delete" data-tip="Delete" onClick={()=>void remove(c)}><Trash2 size={15}/></button></span></li>)}</ul>}
   </section>
-  {edit&&<CompanyDialog company={edit==='new'?null:edit} people={edit==='new'?[]:(d?.contacts??[]).filter(x=>x.company_id===edit.id)} onOpen={c=>{setEdit(null);setContact(c);}} onClose={()=>setEdit(null)} onDone={()=>{setEdit(null);void load();}}/>}
+  {edit&&<CompanyDialog company={edit==='new'?null:edit} people={edit==='new'?[]:(d?.contacts??[]).filter(x=>x.company_id===edit.id)} deals={edit==='new'?[]:(d?.deals??[]).filter(x=>x.company_id===edit.id)} onOpen={c=>{setEdit(null);router.push(`/zarn/business/contacts/${c.id}`);}} onClose={()=>setEdit(null)} onDone={()=>{setEdit(null);void load();}}/>}
   {contact&&<ContactDialog contact={contact} companies={d?.companies??[]} onClose={()=>setContact(null)} onDone={()=>{setContact(null);void load();}}/>}
  </div></div>;
 }
@@ -120,7 +120,7 @@ export function BizCustomers({archived}:{archived:boolean}){
    {d===null?<p className="zn-note">Loading…</p>:!list.length?(q?<p className="zn-note">Nobody matches.</p>:<Empty icon={archived?<Archive size={22}/>:<UserRound size={22}/>} title={archived?'Nothing archived':'No customers yet'} body={archived?'Customers you archive show up here.':'Move a deal to Won, or add a customer from your contacts.'}/>):
     <ul className="zb-rows">{list.map(c=>{const w=won(c);return <li key={c.id}>
      <span className="zb-avatar" style={{background:hue(c.name)}}>{initial(c.name)}</span>
-     <button type="button" className="zb-main zb-plain" onClick={()=>setEdit(c)}><b>{c.company||c.name}{c.company?<span className="zb-sub"> · {c.name}</span>:null}</b><small>{[c.email,c.phone,c.customer_since?`Customer since ${fmtDay(c.customer_since.slice(0,10))}`:'',archived&&c.archived_at?`archived ${fmtDay(c.archived_at.slice(0,10))}`:''].filter(Boolean).join(' · ')}</small></button>
+     <Link className="zb-main zb-plain" href={`/zarn/business/contacts/${c.id}`}><b>{c.company||c.name}{c.company?<span className="zb-sub"> · {c.name}</span>:null}</b><small>{[c.email,c.phone,c.customer_since?`Customer since ${fmtDay(c.customer_since.slice(0,10))}`:'',archived&&c.archived_at?`archived ${fmtDay(c.archived_at.slice(0,10))}`:''].filter(Boolean).join(' · ')}</small></Link>
      {Object.keys(w).length>0&&<span className="zb-amt">{sums(w)}<small>won</small></span>}
      <span className="zb-row-acts">
       {!archived&&<Link className="zb-ic" href={`/zarn/business/invoices/new?c=${c.id}`} aria-label={`Invoice ${c.name}`} data-tip="New invoice"><FileText size={15}/></Link>}
@@ -165,7 +165,7 @@ export function ContactDialog({contact,companies,onClose,onDone}:{contact:Contac
  </form></Modal>;
 }
 
-function CompanyDialog({company,people,onOpen,onClose,onDone}:{company:Company|null;people:Contact[];onOpen:(c:Contact)=>void;onClose:()=>void;onDone:()=>void}){
+function CompanyDialog({company,people,deals,onOpen,onClose,onDone}:{company:Company|null;people:Contact[];deals:DealLite[];onOpen:(c:Contact)=>void;onClose:()=>void;onDone:()=>void}){
  const [v,setV]=useState({name:company?.name??'',industry:company?.industry??'',website:company?.website??'',email:company?.email??'',phone:company?.phone??'',address:company?.address??'',note:company?.note??''});
  const [busy,setBusy]=useState(false),[err,setErr]=useState('');
  const f=(k:keyof typeof v)=>(e:React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement>)=>setV(x=>({...x,[k]:e.target.value}));
@@ -179,6 +179,8 @@ function CompanyDialog({company,people,onOpen,onClose,onDone}:{company:Company|n
    <label className="zn-label">Address<input className="zn-input" value={v.address} maxLength={500} onChange={f('address')}/></label></div>
   <label className="zn-label">Notes<textarea className="zn-input zb-area" value={v.note} maxLength={5000} onChange={f('note')}/></label>
   {company&&<div className="zn-label">People here<div className="zb-people">{people.length?people.map(p=><button key={p.id} type="button" className="zb-person" onClick={()=>onOpen(p)}><span className="zb-avatar" style={{background:hue(p.name)}}>{initial(p.name)}</span><span><b>{p.name}</b><small>{p.job_title||p.email}</small></span></button>):<small>No contacts at this company yet.</small>}</div></div>}
+  {company&&deals.length>0&&<div className="zn-label">Work with them<ul className="zbc-mini-deals">{deals.map(x=><li key={x.id}><b>{x.title}</b>
+   <small>{[stageOf(x.stage).label,x.contract_status?statusOf(x.contract_status).label:'',x.value!=null?`${money(Number(x.value),x.currency)}${billingOf(x.billing).per?` ${billingOf(x.billing).per}`:''}`:'',x.services.join(', ')].filter(Boolean).join(' · ')}</small></li>)}</ul></div>}
   {err&&<p className="zb-err" role="alert">{err}</p>}
   <div className="zn-modal-foot"><button type="button" className="zn-btn" onClick={onClose}>Cancel</button><button type="submit" className="zn-btn is-primary" disabled={busy}>{busy?'Saving…':'Save'}</button></div>
  </form></Modal>;
