@@ -51,12 +51,12 @@ export function BizContacts({only}:{only?:'leads'}={}){
   <header className="zn-page-head zb-head"><div>{only?<><h1><UserPlus size={20}/>Leads</h1><p>People we’re talking to who haven’t bought yet. Winning a deal makes them a customer.</p></>:<><h1><Users size={20}/>Contacts</h1><p>Everyone we know. Add them by hand, import a sheet, or let a lead form fill this in.</p></>}</div>
    <div className="zb-acts"><button type="button" className="zn-btn" disabled={busy} onClick={()=>void makeForm()}><ClipboardList size={15}/>{busy?'Creating…':'Lead form'}</button>
     <button type="button" className="zn-btn" onClick={()=>setImp(true)}><Upload size={15}/>Import sheet</button>
-    <button type="button" className="zn-btn is-primary" onClick={()=>setEdit('new')}><Plus size={15}/>Add contact</button></div></header>
+    <Link className="zn-btn is-primary" href="/zarn/business/contacts/new"><Plus size={15}/>Add contact</Link></div></header>
   {err&&<p className="zb-err" role="alert">{err}</p>}
   <section className="zn-card zb-list-card zb-pad">
    <div className="zb-filter">{!only&&([['all','All'],['leads','Leads'],['customers','Customers']] as const).map(([k,l])=><button key={k} type="button" className={f===k?'is-on':''} onClick={()=>setF(k)}>{l} <small>{n(k)}</small></button>)}
     <label className="zb-search"><Search size={14}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search name, email, company, tag"/></label></div>
-   {d===null?<p className="zn-note">Loading…</p>:!list.length?(q?<p className="zn-note">Nobody matches.</p>:<Empty icon={<Users size={22}/>} title="No contacts yet" body="Add someone, import a sheet from Excel or Google Sheets, or share a lead form."><div className="zb-acts"><button type="button" className="zn-btn" onClick={()=>setImp(true)}><Upload size={15}/>Import sheet</button><button type="button" className="zn-btn is-primary" onClick={()=>setEdit('new')}><Plus size={15}/>Add contact</button></div></Empty>):
+   {d===null?<p className="zn-note">Loading…</p>:!list.length?(q?<p className="zn-note">Nobody matches.</p>:<Empty icon={<Users size={22}/>} title="No contacts yet" body="Add someone, import a sheet from Excel or Google Sheets, or share a lead form."><div className="zb-acts"><button type="button" className="zn-btn" onClick={()=>setImp(true)}><Upload size={15}/>Import sheet</button><Link className="zn-btn is-primary" href="/zarn/business/contacts/new"><Plus size={15}/>Add contact</Link></div></Empty>):
     <ul className="zb-rows">{list.map(c=><li key={c.id}>
      <span className="zb-avatar" style={{background:hue(c.name)}}>{initial(c.name)}</span>
      <Link className="zb-main zb-plain" href={`/zarn/business/contacts/${c.id}`}><b>{c.name}{c.job_title?<span className="zb-sub"> · {c.job_title}</span>:null}</b><small>{[c.company,c.email,c.phone,sourceName[c.source],ago(c.created_at)].filter(Boolean).join(' · ')}</small></Link>

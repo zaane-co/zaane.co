@@ -1,11 +1,12 @@
 'use client';
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
-import {ArrowLeft,Building2,CalendarDays,FileText,Globe,Link2,Mail,MapPin,MessageSquare,Pencil,Phone,Plus,StickyNote,Tag,Trash2,Users,Video,BellRing,Trophy,UserPlus,Briefcase} from 'lucide-react';
+import {ArrowLeft,Building2,CalendarDays,FileText,Globe,Link2,Mail,MapPin,MessageSquare,Pencil,Phone,Plus,StickyNote,Tag,Trash2,Users,Video,BellRing,Trophy,UserPlus,Briefcase,Cake,Sparkles,UserRound} from 'lucide-react';
 import {money} from '@/lib/crm';
-import {sumBy,stageOf,billingOf,statusOf,contractTypes,monthly,sourceName,activityKinds,type Activity,type Company,type Contact,type Deal} from '@/lib/biz';
+import {channels,decisionRoles,priorities,sumBy,stageOf,billingOf,statusOf,contractTypes,monthly,sourceName,activityKinds,type Activity,type Company,type Contact,type Deal} from '@/lib/biz';
 import {fmtDay,lagosToday} from '@/lib/zarn-care';
 import {useConfirm} from './ConfirmProvider';
+import {useZarn} from './ZarnProvider';
 import {bizApi,sums} from './BizMoney';
 import {ContactDialog} from './BizCrm';
 import {DealDialog} from './BizDeals';
@@ -19,7 +20,7 @@ const localNow=()=>{const d=new Date(Date.now()+3600_000);return d.toISOString()
 
 // One person's page: who they are, the work and contracts we have with them, invoices, and everything that happened.
 export default function BizContact({id}:{id:string}){
- const confirm=useConfirm();
+ const confirm=useConfirm(),{people}=useZarn();
  const [d,setD]=useState<Data|null>(null),[err,setErr]=useState(''),[edit,setEdit]=useState(false),[deal,setDeal]=useState<Deal|'new'|null>(null);
  const load=useCallback(async()=>{try{setD(await bizApi<Data>({action:'contact_detail',id}));setErr('');}catch(e){setErr((e as Error).message);}},[id]);
  useEffect(()=>{void (async()=>{await load();})();},[load]);
@@ -50,7 +51,7 @@ export default function BizContact({id}:{id:string}){
    <div><h1>{c.name}{c.customer?<span className="zb-badge" style={{background:c.archived_at?'#52525b':'#16a34a'}}>{c.archived_at?'Past customer':'Customer'}</span>:<span className="zb-badge" style={{background:'#2563eb'}}>Lead</span>}</h1>
     <p>{[c.job_title,c.company].filter(Boolean).join(' at ')||'No company yet'}</p></div></div>
    <div className="zb-acts">{c.email&&<a className="zn-btn" href={`mailto:${c.email}`}><Mail size={15}/>Email</a>}{c.phone&&<a className="zn-btn" href={`tel:${c.phone}`}><Phone size={15}/>Call</a>}
-    <button type="button" className="zn-btn" onClick={()=>setEdit(true)}><Pencil size={15}/>Edit</button><button type="button" className="zn-btn is-primary" onClick={()=>setDeal('new')}><Plus size={15}/>New deal</button></div></header>
+    <Link className="zn-btn" href={`/zarn/business/contacts/${c.id}/edit`}><Pencil size={15}/>Edit</Link><button type="button" className="zn-btn is-primary" onClick={()=>setDeal('new')}><Plus size={15}/>New deal</button></div></header>
   {err&&<p className="zb-err" role="alert">{err}</p>}
   {stats&&<div className="zn-crm-stats">
    <div><small>Monthly recurring</small><b>{Object.keys(stats.mrr).length?sums(stats.mrr):'–'}</b><span>{stats.active} active contract{stats.active===1?'':'s'}</span></div>
@@ -88,10 +89,21 @@ export default function BizContact({id}:{id:string}){
      <ul className="zbc-facts">
       {c.email&&<li><Mail size={14}/><a href={`mailto:${c.email}`}>{c.email}</a></li>}
       {c.phone&&<li><Phone size={14}/><a href={`tel:${c.phone}`}>{c.phone}</a></li>}
+      {c.whatsapp&&<li><MessageSquare size={14}/><a href={`https://wa.me/${c.whatsapp.replace(/[^0-9]/g,'')}`} target="_blank" rel="noopener">WhatsApp {c.whatsapp}</a></li>}
+      {c.preferred_channel&&<li><BellRing size={14}/><span>Prefers {channels.find(x=>x.key===c.preferred_channel)?.label.toLowerCase()}</span></li>}
+      {c.birthday&&<li><Cake size={14}/><span>Birthday {new Date(`${c.birthday}T12:00:00Z`).toLocaleDateString('en-GB',{day:'numeric',month:'long',timeZone:'UTC'})}</span></li>}
       <li><Building2 size={14}/>{d.company?<span>{d.company.name}{d.company.industry?` · ${d.company.industry}`:''}</span>:<span className="zn-note">No company</span>}</li>
       {c.website&&<li><Globe size={14}/><a href={/^https?:/.test(c.website)?c.website:`https://${c.website}`} target="_blank" rel="noopener">{c.website}</a></li>}
+      {c.decision_role&&<li><UserRound size={14}/><span>{decisionRoles.find(x=>x.key===c.decision_role)?.label}</span></li>}
+      {c.linkedin&&<li><Link2 size={14}/><a href={/^https?:/.test(c.linkedin)?c.linkedin:`https://${c.linkedin}`} target="_blank" rel="noopener">LinkedIn</a></li>}
+      {c.instagram&&<li><Link2 size={14}/><span>Instagram {c.instagram}</span></li>}
+      {c.x_handle&&<li><Link2 size={14}/><span>X {c.x_handle}</span></li>}
       {c.social&&<li><Link2 size={14}/><span>{c.social}</span></li>}
-      {(c.address||c.city||c.country)&&<li><MapPin size={14}/><span>{[c.address,c.city,c.country].filter(Boolean).join(', ')}</span></li>}
+      {(c.address||c.city||c.state||c.country)&&<li><MapPin size={14}/><span>{[c.address,c.city,c.state,c.country].filter(Boolean).join(', ')}{c.timezone?` · ${c.timezone.replace('_',' ')}`:''}</span></li>}
+      {c.interests?.length>0&&<li><Sparkles size={14}/><span className="zb-tags">{c.interests.map(t=><i key={t}>{t}</i>)}</span></li>}
+      {(c.budget||c.priority)&&<li><Trophy size={14}/><span>{[c.budget?`Budget ${c.budget}`:'',c.priority?`${priorities.find(x=>x.key===c.priority)?.label} priority`:''].filter(Boolean).join(' · ')}</span></li>}
+      {c.owner_id&&<li><UserRound size={14}/><span>Looked after by {people[c.owner_id]?.display_name??'a teammate'}</span></li>}
+      {c.referred_by&&<li><Users size={14}/><span>Referred by {c.referred_by}</span></li>}
       {c.tags.length>0&&<li><Tag size={14}/><span className="zb-tags">{c.tags.map(t=><i key={t}>{t}</i>)}</span></li>}
       <li><Users size={14}/><span>{sourceName[c.source]??c.source} · added {fmtDay(c.created_at.slice(0,10))}</span></li>
      </ul>

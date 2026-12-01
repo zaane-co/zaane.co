@@ -11,7 +11,11 @@ import {bankColumns,pickAccount,type BankAccount} from '@/lib/bank';
 // Files (receipts) are added through /api/zarn/biz/file.
 const id=z.uuid(),day=z.iso.date(),cur=z.string().trim().min(3).max(4);
 const str=(n:number)=>z.string().trim().max(n).default('');
-const contact={name:z.string().trim().min(1,'Enter a name.').max(160),email:z.union([z.literal(''),z.email('Enter a valid email.').max(254)]).default(''),phone:str(40),company:str(200),job_title:str(120),website:str(300),social:str(300),address:str(500),city:str(120),country:str(120),tags:z.array(z.string().trim().min(1).max(40)).max(20).default([]),source:z.enum(contactSources).default('manual'),note:str(5000)};
+const contact={name:z.string().trim().min(1,'Enter a name.').max(160),email:z.union([z.literal(''),z.email('Enter a valid email.').max(254)]).default(''),phone:str(40),company:str(200),job_title:str(120),website:str(300),social:str(300),address:str(500),city:str(120),country:str(120),tags:z.array(z.string().trim().min(1).max(40)).max(20).default([]),source:z.enum(contactSources).default('manual'),note:str(5000),
+ whatsapp:str(40),preferred_channel:z.enum(['','email','phone','whatsapp','in_person']).default(''),birthday:day.nullable().optional(),decision_role:z.enum(['','decision_maker','influencer','user','gatekeeper']).default(''),
+ linkedin:str(300),instagram:str(300),x_handle:str(300),state:str(120),timezone:str(60),interests:z.array(z.string().trim().min(1).max(80)).max(30).default([]),budget:str(60),
+ priority:z.enum(['','low','medium','high']).default(''),owner_id:id.nullable().optional(),referred_by:str(160)};
+const contactExtra={company_industry:str(120),company_size:str(40),follow_up_on:day.nullable().optional()};
 const company={name:z.string().trim().min(1,'Enter the company name.').max(200),website:str(300),industry:str(120),email:z.union([z.literal(''),z.email('Enter a valid email.').max(254)]).default(''),phone:str(40),address:str(500),note:str(5000)};
 const stageKey=z.enum(dealStages.map(s=>s.key) as [string,...string[]]);
 const deal={title:z.string().trim().min(1,'Name the deal.').max(200),contact_id:id.nullable(),stage:stageKey,value:z.number().min(0).max(1e12).nullable(),currency:cur,close_on:day.nullable(),note:str(5000),
@@ -23,7 +27,7 @@ const invoice={contact_id:id,currency:z.enum(currencies),issue_date:day,due_date
 const bill={title:z.string().trim().min(1,'Name the bill.').max(160),vendor:z.string().trim().max(160).default(''),amount:z.number().positive('Enter the amount.').max(1e12),currency:cur,category:z.string().trim().max(60).default(''),due_on:day.nullable(),repeat:z.enum(billRepeats),note:z.string().trim().max(2000).default('')};
 const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('contacts')}),
- z.object({action:z.literal('contact_save'),id:id.optional(),...contact}),
+ z.object({action:z.literal('contact_save'),id:id.optional(),...contact,...contactExtra}),
  z.object({action:z.literal('contact_import'),rows:z.array(z.object(contact).partial().extend({name:contact.name})).min(1).max(2000),skip_dupes:z.boolean().default(true)}),
  z.object({action:z.literal('contact_archive'),id,archived:z.boolean()}),
  z.object({action:z.literal('contact_customer'),id,customer:z.boolean()}),
@@ -90,10 +94,16 @@ export async function POST(request:Request){
    return Response.json({contacts:data,companies:companies??[],deals:deals??[]});
   }
   case 'contact_save':{
-   const {id:rowId,...v}=b;const co=await companyFor(db,v.company,me.user_id);
-   const row={...v,email:v.email.toLowerCase(),company:co?.name??'',company_id:co?.id??null};
+   const {id:rowId,company_industry,company_size,follow_up_on,...v}=b;const co=await companyFor(db,v.company,me.user_id);
+   const row={...v,email:v.email.toLowerCase(),birthday:v.birthday||null,owner_id:v.owner_id||null,company:co?.name??'',company_id:co?.id??null};
    const res=rowId?await db.from('zarn_biz_contacts').update({...row,updated_at:now}).eq('id',rowId).select('id').single():await db.from('zarn_biz_contacts').insert({...row,created_by:me.user_id}).select('id').single();
-   return res.error?fail('Could not save the contact.'):Response.json({ok:true,id:res.data.id});
+   if(res.error)return fail('Could not save the contact.');
+   // Company details typed on the contact go on the company.
+   if(co&&(company_industry||company_size))await db.from('zarn_biz_companies').update({...(company_industry?{industry:company_industry}:{}),...(company_size?{size:company_size}:{})}).eq('id',co.id);
+   // A first follow-up date goes on their timeline and in To-dos.
+   if(follow_up_on&&!rowId){const {data:t}=await db.from('zarn_todos').insert({user_id:v.owner_id||me.user_id,body:`Follow up with ${v.name}`.slice(0,500),due_at:follow_up_on}).select('id').single();
+    await db.from('zarn_biz_activities').insert({contact_id:res.data.id,kind:'note',body:'Added. First follow-up planned.',follow_up_on,todo_id:t?.id??null,created_by:me.user_id});}
+   return Response.json({ok:true,id:res.data.id});
   }
   case 'contact_import':{
    // A sheet of contacts: companies are made once each, and (by default) emails we already have are skipped.

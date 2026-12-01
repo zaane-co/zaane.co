@@ -31,8 +31,8 @@ export type DealStage=typeof dealStages[number]['key'];
 export const stageOf=(k:string)=>dealStages.find(s=>s.key===k)??dealStages[0];
 export const contactSources=['manual','form','import','referral','social','website','event','other'] as const;
 export const sourceName:Record<string,string>={manual:'Added by hand',form:'Lead form',import:'Imported',referral:'Referral',social:'Social media',website:'Website',event:'Event',other:'Other'};
-export type Contact={id:string;name:string;email:string;phone:string;company:string;company_id:string|null;job_title:string;website:string;social:string;address:string;city:string;country:string;tags:string[];source:string;note:string;customer:boolean;customer_since:string|null;archived_at:string|null;created_at:string;updated_at:string};
-export type Company={id:string;name:string;website:string;industry:string;email:string;phone:string;address:string;note:string;created_at:string};
+export type Contact={id:string;name:string;email:string;phone:string;company:string;company_id:string|null;job_title:string;website:string;social:string;address:string;city:string;country:string;tags:string[];source:string;note:string;customer:boolean;customer_since:string|null;archived_at:string|null;created_at:string;updated_at:string;whatsapp:string;preferred_channel:string;birthday:string|null;decision_role:string;linkedin:string;instagram:string;x_handle:string;state:string;timezone:string;interests:string[];budget:string;priority:string;owner_id:string|null;referred_by:string};
+export type Company={id:string;name:string;website:string;industry:string;size?:string;email:string;phone:string;address:string;note:string;created_at:string};
 export type Billing='one_time'|'monthly'|'quarterly'|'yearly';
 export type ContractType=''|'retainer'|'project'|'consulting'|'licence'|'other';
 export type ContractStatus=''|'active'|'paused'|'ended';
@@ -65,3 +65,8 @@ export const importFields:{key:keyof Contact|'first'|'last';label:string;match:R
  {key:'tags',label:'Tags',match:/tags?|labels?|category/i},
  {key:'note',label:'Notes',match:/note|comment|description|remarks?/i},
 ];
+export const channels=[{key:'',label:'No preference'},{key:'email',label:'Email'},{key:'phone',label:'Phone call'},{key:'whatsapp',label:'WhatsApp'},{key:'in_person',label:'In person'}];
+export const decisionRoles=[{key:'',label:'Not sure yet'},{key:'decision_maker',label:'Decision maker'},{key:'influencer',label:'Influences the decision'},{key:'user',label:'Will use what we deliver'},{key:'gatekeeper',label:'Gatekeeper or assistant'}];
+export const priorities=[{key:'',label:'Not set',color:'#52525b'},{key:'low',label:'Low',color:'#0891b2'},{key:'medium',label:'Medium',color:'#d97706'},{key:'high',label:'High',color:'#dc2626'}];
+export const companySizes=['Just them','2 to 10','11 to 50','51 to 200','201 to 1,000','Over 1,000'];
+export const budgets=['Under ₦500k','₦500k to ₦2m','₦2m to ₦5m','₦5m to ₦20m','Over ₦20m','Not shared'];

@@ -3814,3 +3814,23 @@ td.zpf-who span{display:flex;flex-direction:column;min-width:0}td.zpf-who small{
 .zn-nav-sub .zn-nav-item{min-height:32px;font-size:13.5px}
 /* A parent item opens the same page as its first sub-item: only the sub-item lights up. */
 .zn-nav-item.is-active:has(+ .zn-nav-sub .zn-nav-item.is-active){background:none;color:var(--z-fg);font-weight:700}
+/* Business: full-page contact form */
+.zcf-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:16px 24px 32px;align-items:start}
+.zcf-main{display:flex;flex-direction:column;gap:16px;min-width:0}
+.zcf-main .zbc-card{display:flex;flex-direction:column;gap:12px}.zcf-main .zbc-card>header{margin-bottom:0}
+.zcf-main .zbc-card h2{display:flex;align-items:center;gap:8px}
+.zcf-lbl{display:flex;align-items:center;gap:6px}.zcf-lbl>svg{color:#16a34a}.zcf-lbl small{margin-left:4px;font-weight:500}
+.zn-form-row.is-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.zcf-inline{display:flex;gap:8px}.zcf-inline .zn-input{flex:1;min-width:0}.zcf-inline .zn-btn{height:40px;flex:none}
+.zcf-seg{display:flex;flex-wrap:wrap;gap:6px;outline:none}
+.zcf-seg button{height:34px;padding:0 14px;border-radius:99px;border:1px solid var(--z-border);background:var(--z-panel);color:var(--z-fg);font-size:13px;font-weight:600}
+.zcf-seg button.is-on{background:var(--z-accent);border-color:var(--z-accent);color:#fff}
+.zcf-date{max-width:240px}
+.zcf-foot{display:flex;justify-content:flex-end;gap:8px}
+.zcf-side{position:sticky;top:16px}
+.zcf-meter h3{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--z-muted);margin:14px 0 8px}
+.zcf-meter .zpf-bar{height:8px;margin-bottom:8px}
+.zcf-missing{display:flex;flex-wrap:wrap;gap:6px}
+.zcf-missing button{height:26px;padding:0 10px;border-radius:99px;border:1px dashed var(--z-border);font-size:12px;color:var(--z-muted)}.zcf-missing button:hover{color:var(--z-fg);border-color:var(--z-faint)}
+@media (max-width:1100px){.zcf-grid{grid-template-columns:1fr}.zcf-side{position:static;order:-1}}
+@media (max-width:760px){.zcf-grid{padding:12px 16px 24px}.zn-form-row.is-3{grid-template-columns:1fr}}
