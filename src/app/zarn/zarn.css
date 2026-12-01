@@ -3730,3 +3730,28 @@ td.zpf-who span{display:flex;flex-direction:column;min-width:0}td.zpf-who small{
 .zpf-proj li small{color:var(--z-muted);font-size:12px;white-space:nowrap}
 @media (max-width:1200px){.zpf-stats.is-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){.zpf-two{grid-template-columns:1fr}.zpf-wide{margin:0 16px}.zpf-projects{padding:14px 16px}}
+/* Meetings */
+.zmt-pad{padding:18px 24px}
+.zmt-errbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.zmt-errbar .zn-btn{height:32px;background:#fff;color:#111;border-color:#fff}
+.zmt-day{padding:6px 24px 10px}
+.zmt-day h3{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--z-muted);margin:14px 0 8px}
+.zmt-day ul{display:flex;flex-direction:column;border:1px solid var(--z-border);border-radius:12px;background:var(--z-panel);overflow:visible}
+.zmt-row{display:flex;align-items:center;gap:16px;padding:12px 16px;border-bottom:1px solid var(--z-border)}.zmt-row:last-child{border-bottom:0}
+.zmt-row.is-cancelled .zmt-main b,.zmt-row.is-cancelled .zmt-time b{text-decoration:line-through;color:var(--z-muted)}
+.zmt-time{width:86px;flex:none;display:flex;flex-direction:column}.zmt-time b{font-size:14px}.zmt-time small{color:var(--z-muted);font-size:12px}
+.zmt-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.zmt-main b{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zmt-main small{display:flex;align-items:center;gap:4px;color:var(--z-muted);font-size:12.5px;flex-wrap:wrap}.zmt-main .zmt-err{color:#dc2626}
+.zmt-people{display:flex;align-items:center}.zmt-people>*{margin-left:-6px;border:2px solid var(--z-panel);border-radius:99px}.zmt-people em{font-style:normal;font-size:11.5px;color:var(--z-muted);padding:0 6px;border:0}
+.zmt-acts{display:flex;align-items:center;gap:8px;flex:none}.zmt-acts .zn-btn{height:34px;padding:0 12px}
+.zmt-note{font-size:12px;color:var(--z-muted)}
+.zmt-more{position:relative}.zmt-more summary{list-style:none;cursor:pointer}.zmt-more summary::-webkit-details-marker{display:none}
+.zmt-more>div{position:absolute;right:0;top:40px;z-index:20;display:flex;flex-direction:column;min-width:160px;padding:6px;border:1px solid var(--z-border);border-radius:10px;background:var(--z-panel);box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.zmt-more>div button{text-align:left;padding:8px 10px;border-radius:7px;font-size:13px;color:#dc2626}.zmt-more>div button:hover{background:var(--z-hover)}
+.zmt-pasttoggle{font-size:13px;font-weight:600;color:var(--z-muted);padding:10px 0}.zmt-pasttoggle:hover{color:var(--z-fg)}
+.zmt-pick{display:flex;align-items:center;gap:10px;margin:6px 0}.zmt-search{margin-left:0;flex:1}
+.zmt-people-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;max-height:240px;overflow-y:auto;padding:2px}
+.zmt-people-list button{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--z-border);border-radius:10px;text-align:left;color:var(--z-fg);background:var(--z-panel)}
+.zmt-people-list button span{flex:1;min-width:0;display:flex;flex-direction:column}.zmt-people-list button b{font-size:13px;font-weight:600}.zmt-people-list button small{font-size:11.5px;color:var(--z-muted)}
+.zmt-people-list button i{width:20px;height:20px;border-radius:6px;border:1px solid var(--z-border);display:grid;place-items:center;flex:none}
+.zmt-people-list button.is-on{border-color:var(--z-accent)}.zmt-people-list button.is-on i{background:var(--z-accent);border-color:var(--z-accent);color:#fff}
+@media (max-width:760px){.zmt-day{padding:6px 16px 10px}.zmt-row{flex-wrap:wrap;gap:10px}.zmt-people{display:none}.zmt-acts{width:100%;justify-content:flex-end}}

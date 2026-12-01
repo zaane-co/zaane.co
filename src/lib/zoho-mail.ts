@@ -3,7 +3,7 @@ import {serviceClient} from '@/lib/supabase/server';
 import {encrypt,decrypt} from '@/lib/vault';
 // Zoho Mail for ZARN. Each person connects their own mailbox once; the refresh token is stored encrypted and
 // never reaches the browser. Zoho runs separate data centres, so every call goes to the host saved at connect time.
-export const SCOPES='ZohoMail.accounts.READ,ZohoMail.folders.READ,ZohoMail.messages.ALL';
+export const SCOPES='ZohoMail.accounts.READ,ZohoMail.folders.READ,ZohoMail.messages.ALL,ZohoMeeting.meeting.ALL,ZohoMeeting.manageOrg.READ';
 export const zohoReady=()=>!!(process.env.ZOHO_CLIENT_ID&&process.env.ZOHO_CLIENT_SECRET&&process.env.VAULT_KEY);
 export const redirectUri=(origin:string)=>process.env.ZOHO_REDIRECT_URI||`${origin}/api/zarn/zoho/callback`;
 // Only real Zoho login servers (accounts.zoho.com, accounts.zoho.eu, accounts.zohocloud.ca and so on).
@@ -26,7 +26,7 @@ export async function getAccount(userId:string){
  return data as MailAccount|null;
 }
 // A working access token: the saved one while it lasts, otherwise a fresh one from the refresh token.
-async function accessToken(a:MailAccount){
+export async function accessToken(a:MailAccount){
  if(a.access_token&&a.access_expires_at&&new Date(a.access_expires_at).getTime()>Date.now()+120_000)return decrypt(a.access_token);
  const j=await tokenCall(a.accounts_server,{grant_type:'refresh_token',refresh_token:decrypt(a.refresh_token)}).catch(()=>null);
  if(!j?.access_token)throw new MailError('Your Zoho connection has expired. Connect Zoho Mail again.',401);

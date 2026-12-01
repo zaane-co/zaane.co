@@ -173,6 +173,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
        {link('/zarn/mentions',<AtSign size={18} strokeWidth={1.75}/>,'Mentions',badges.activity)}
        {link('/zarn/threads',<MessageSquareText size={18} strokeWidth={1.75}/>,'Threads')}
        {link('/zarn/calls',<Phone size={18} strokeWidth={1.75}/>,'Calls')}
+       {!guest&&link('/zarn/meetings',<CalendarDays size={18} strokeWidth={1.75}/>,'Meetings')}
        {me.account_type!=='guest'&&<span className="zn-mail-phone">{link('/zarn/mail',<Mail size={18} strokeWidth={1.75}/>,'Mail')}</span>}
        {link('/zarn/drafts',<PencilLine size={18} strokeWidth={1.75}/>,'Drafts')}</>)}
       {section('library','Library',<>

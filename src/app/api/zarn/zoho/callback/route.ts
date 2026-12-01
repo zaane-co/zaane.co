@@ -5,9 +5,10 @@ import {encrypt} from '@/lib/vault';
 import {exchangeCode,firstAccount,mailHostOf,okServer,redirectUri} from '@/lib/zoho-mail';
 // Step 2: Zoho sends the person back here with a one-time code. Swap it for tokens, find their mailbox, save it.
 export async function GET(request:Request){
- const url=new URL(request.url),origin=url.origin,back=(e?:string)=>Response.redirect(`${origin}/zarn/mail${e?`?error=${e}`:''}`);
+ const url=new URL(request.url),origin=url.origin,page={v:'mail'},back=(e?:string)=>Response.redirect(`${origin}/zarn/${page.v}${e?`?error=${e}`:''}`);
  const me=await zarnMember();if(!me||me.account_type==='guest')return Response.redirect(`${origin}/zarn`);
  const jar=await cookies(),state=jar.get('zarn_zoho_state')?.value;jar.delete({name:'zarn_zoho_state',path:'/api/zarn/zoho'});
+ if(jar.get('zarn_zoho_back')?.value==='meetings')page.v='meetings';jar.delete({name:'zarn_zoho_back',path:'/api/zarn/zoho'});
  const code=url.searchParams.get('code'),server=url.searchParams.get('accounts-server')||'https://accounts.zoho.com';
  if(url.searchParams.get('error'))return back('denied');
  if(!code||!state||state!==url.searchParams.get('state')||!okServer(server))return back('expired');

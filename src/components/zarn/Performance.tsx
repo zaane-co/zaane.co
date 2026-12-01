@@ -12,6 +12,7 @@ export type Person={user_id:string;name:string;title:string;last_seen_at:string|
  projects:{id:string;name:string;color:string;done:number;open:number}[];
  work:{docs:number;sheets:number;forms:number;edits:number;files:number};
  activity:{messages:number;calls:number;callMinutes:number};
+ meetings:{count:number;hosted:number;minutes:number};
  doneList:{id:string;title:string;project:string;at:string;late:boolean}[];overdueList:{id:string;title:string;project:string;due:string}[]};
 export type View='overview'|'tasks'|'projects'|'work'|'activity'|'meetings';
 const periods=[['7','7 days'],['30','30 days'],['90','90 days'],['month','This month']] as const;
@@ -38,9 +39,13 @@ const C={
  files:{key:'files',label:'Files',val:(p:Person)=>p.work.files,tip:'Files uploaded to Drive'},
  messages:{key:'messages',label:'Messages',val:(p:Person)=>p.activity.messages,tip:'Messages sent',show:(p:Person)=>p.activity.messages.toLocaleString()},
  calls:{key:'calls',label:'Calls',val:(p:Person)=>p.activity.calls,tip:'Calls joined'},
+ meets:{key:'meets',label:'Meetings',val:(p:Person)=>p.meetings.count,tip:'Meetings they were invited to that took place'},
+ hosted:{key:'hosted',label:'Hosted',val:(p:Person)=>p.meetings.hosted,tip:'Meetings they set up'},
+ meettime:{key:'meettime',label:'Meeting time',val:(p:Person)=>p.meetings.minutes,tip:'Scheduled minutes of those meetings',show:(p:Person)=>mins(p.meetings.minutes)},
  calltime:{key:'calltime',label:'Call time',val:(p:Person)=>p.activity.callMinutes,tip:'Minutes in calls',show:(p:Person)=>mins(p.activity.callMinutes)},
 } satisfies Record<string,Col>;
-const viewCols:Record<Exclude<View,'projects'|'meetings'>,Col[]>={
+const viewCols:Record<Exclude<View,'projects'>,Col[]>={
+ meetings:[C.meets,C.hosted,C.meettime],
  overview:[C.done,C.open,C.overdue,C.ontime,C.projects,C.output,C.messages,C.calltime],
  tasks:[C.done,C.open,C.prog,C.review,C.overdue,C.ontime,C.created],
  work:[C.output,C.docs,C.sheets,C.forms,C.edits,C.files],
@@ -52,7 +57,7 @@ const heads:Record<View,{icon:React.ReactNode;title:string;sub:string}>={
  projects:{icon:<FolderKanban size={20}/>,title:'Projects',sub:'Progress on each active project and who is moving it.'},
  work:{icon:<FileText size={20}/>,title:'Work',sub:'Docs, sheets, forms and files each person made.'},
  activity:{icon:<Activity size={20}/>,title:'Activity',sub:'Messages, calls and when people were last around.'},
- meetings:{icon:<CalendarDays size={20}/>,title:'Meetings',sub:'Who attended which meetings, and for how long.'},
+ meetings:{icon:<CalendarDays size={20}/>,title:'Meetings',sub:'Meetings each person was invited to and hosted.'},
 };
 
 // One load per period, shared by every Performance page while you move between them.
@@ -73,8 +78,8 @@ function Head({view,extra}:{view:View;extra?:React.ReactNode}){
 
 export default function Performance({view}:{view:View}){
  const {people:dir}=useZarn(),router=useRouter(),{period,data,err}=useContext(Ctx);
- const [sort,setSort]=useState<{key:string;desc:boolean}>({key:view==='activity'?'messages':view==='work'?'output':'done',desc:true}),[q,setQ]=useState('');
- const cols=view==='projects'||view==='meetings'?[]:viewCols[view];
+ const [sort,setSort]=useState<{key:string;desc:boolean}>({key:view==='activity'?'messages':view==='work'?'output':view==='meetings'?'meets':'done',desc:true}),[q,setQ]=useState('');
+ const cols=view==='projects'?[]:viewCols[view];
  const rows=useMemo(()=>{const c=cols.find(x=>x.key===sort.key);const t=q.trim().toLowerCase();
   return (data??[]).filter(p=>!t||`${p.name} ${p.title}`.toLowerCase().includes(t)).sort((a,b)=>{const d=c?c.val(a)-c.val(b):a.name.localeCompare(b.name);return sort.desc?-d:d;});},[data,sort,q,cols]);
  const sum=(f:(p:Person)=>number)=>(data??[]).reduce((s,p)=>s+f(p),0);
@@ -83,8 +88,6 @@ export default function Performance({view}:{view:View}){
  const v=(n:number|string)=>data?n:'…';
  const search=<label className="zb-search"><Search size={14}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search people"/></label>;
 
- if(view==='meetings')return <div className="zn-page"><div className="zn-scroll" data-lenis-prevent><Head view="meetings"/>
-  <div className="zn-empty-state"><h2>Meetings aren’t connected yet</h2><p>Once Zoho Meeting is linked, every meeting shows here with who attended, how long they stayed, and how many meetings each person ran.</p></div></div></div>;
 
  const stats:Record<string,React.ReactNode[]>={
   overview:[<S key="a" icon={<CheckCircle2 size={14}/>} label="Tasks completed" value={v(sum(p=>p.tasks.done))} sub={span}/>,<S key="b" icon={<AlertTriangle size={14}/>} label="Overdue now" bad={!!sum(p=>p.tasks.overdue)} value={v(sum(p=>p.tasks.overdue))} sub={`${v(sum(p=>p.tasks.open))} tasks open`}/>,
@@ -94,6 +97,8 @@ export default function Performance({view}:{view:View}){
    <S key="c" icon={<AlertTriangle size={14}/>} label="Overdue" bad={!!sum(p=>p.tasks.overdue)} value={v(sum(p=>p.tasks.overdue))} sub="open and past due"/>,<S key="d" icon={<Gauge size={14}/>} label="On time" value={teamOnTime==null?'–':`${teamOnTime}%`} sub="of finished tasks with a due date"/>],
   work:[<S key="a" icon={<FileText size={14}/>} label="Docs" value={v(sum(p=>p.work.docs))} sub={span}/>,<S key="b" icon={<FileText size={14}/>} label="Sheets" value={v(sum(p=>p.work.sheets))} sub={span}/>,
    <S key="c" icon={<FileText size={14}/>} label="Forms" value={v(sum(p=>p.work.forms))} sub={span}/>,<S key="d" icon={<FileText size={14}/>} label="Files" value={v(sum(p=>p.work.files))} sub="uploaded to Drive"/>],
+  meetings:[<S key="a" icon={<CalendarDays size={14}/>} label="Meetings held" value={v(sum(p=>p.meetings.hosted))} sub={span}/>,<S key="b" icon={<CalendarDays size={14}/>} label="Meeting time" value={v(mins(sum(p=>p.meetings.minutes)))} sub="scheduled, across everyone invited"/>,
+   <S key="c" icon={<CalendarDays size={14}/>} label="Invites" value={v(sum(p=>p.meetings.count))} sub="people invited to meetings held"/>],
   activity:[<S key="a" icon={<MessageSquare size={14}/>} label="Messages" value={v(sum(p=>p.activity.messages).toLocaleString())} sub={span}/>,<S key="b" icon={<Phone size={14}/>} label="Calls joined" value={v(sum(p=>p.activity.calls))} sub={span}/>,
    <S key="c" icon={<Phone size={14}/>} label="Call time" value={v(mins(sum(p=>p.activity.callMinutes)))} sub={span}/>],
  };
@@ -128,7 +133,8 @@ export default function Performance({view}:{view:View}){
     {cols.map(c=><td key={c.key} className={c.tone?.(p)??''}>{c.show?c.show(p):String(c.val(p))}</td>)}
     <td className="zpf-muted">{ago(p.last_seen_at)}</td></tr>)}</tbody>
   </table></div>}
-  {view!=='activity'&&view!=='work'&&<p className="zn-note zpf-pad zpf-foot">A task counts as completed when it’s marked done; its finish date is when it was last changed.</p>}
+  {view==='meetings'&&<p className="zn-note zpf-pad zpf-foot">Counts meetings set up in ZARN Meetings. Who actually joined, and for how long, comes next from Zoho Meeting reports.</p>}
+  {view!=='activity'&&view!=='work'&&view!=='meetings'&&<p className="zn-note zpf-pad zpf-foot">A task counts as completed when it’s marked done; its finish date is when it was last changed.</p>}
  </div></div>;
 }
 
@@ -162,6 +168,9 @@ export function PersonPerformance({id}:{id:string}){
    <h3>Work</h3>
    <div className="zpf-mini is-five"><div><b>{p.work.docs}</b><small>Docs</small></div><div><b>{p.work.sheets}</b><small>Sheets</small></div><div><b>{p.work.forms}</b><small>Forms</small></div><div><b>{p.work.edits}</b><small>Saved versions</small></div><div><b>{p.work.files}</b><small>Files</small></div></div>
    <h3>Activity</h3>
+   <h3>Meetings</h3>
+   <div className="zpf-mini is-four"><div><b>{p.meetings.count}</b><small>Meetings</small></div><div><b>{p.meetings.hosted}</b><small>Hosted</small></div><div><b>{mins(p.meetings.minutes)}</b><small>Meeting time</small></div><div><b>{p.meetings.count?mins(Math.round(p.meetings.minutes/p.meetings.count)):'–'}</b><small>Average length</small></div></div>
+   <h3>Chat and calls</h3>
    <div className="zpf-mini is-four"><div><b>{p.activity.messages.toLocaleString()}</b><small>Messages</small></div><div><b>{p.activity.calls}</b><small>Calls joined</small></div><div><b>{mins(p.activity.callMinutes)}</b><small>Call time</small></div><div><b>{ago(p.last_seen_at)}</b><small>Last active</small></div></div>
   </div>}
  </div></div>;

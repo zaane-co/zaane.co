@@ -22,7 +22,7 @@ export async function POST(request:Request){
  const since=period==='month'?new Date(`${today.slice(0,7)}-01T00:00:00+01:00`).toISOString():new Date(Date.now()-Number(period)*864e5).toISOString();
  const svc=serviceClient();
 
- const [members,assign,projects,projMembers,docs,versions,files,callRows,created]=await Promise.all([
+ const [members,assign,projects,projMembers,docs,versions,files,callRows,created,meetRuns,meetPeople]=await Promise.all([
   all<{user_id:string;display_name:string;title:string;last_seen_at:string|null;deactivated_at:string|null;account_type:string}>(s=>s.from('zarn_members').select('user_id,display_name,title,last_seen_at,deactivated_at,account_type'),svc),
   all<{user_id:string;task:Task|null}>(s=>s.from('zarn_task_assignees').select('user_id,task:zarn_tasks(id,title,status,due_at,updated_at,created_at,project_id,created_by)'),svc),
   all<{id:string;name:string;color:string;archived_at:string|null}>(s=>s.from('zarn_projects').select('id,name,color,archived_at'),svc),
@@ -32,6 +32,9 @@ export async function POST(request:Request){
   all<{owner_id:string}>(s=>s.from('zarn_files').select('owner_id').gte('created_at',since),svc),
   all<{user_id:string;joined_at:string|null;left_at:string|null;seen_at:string|null}>(s=>s.from('zarn_call_people').select('user_id,joined_at,left_at,seen_at').gte('created_at',since).not('joined_at','is',null),svc),
   all<{created_by:string|null}>(s=>s.from('zarn_tasks').select('created_by').gte('created_at',since),svc),
+  // Meetings that took place in the period (not cancelled, already started).
+  all<{meeting_id:string;meeting:{organizer_id:string;duration_min:number;cancelled_at:string|null}|null}>(s=>s.from('zarn_meeting_runs').select('meeting_id,meeting:zarn_meetings(organizer_id,duration_min,cancelled_at)').gte('starts_at',since).lte('starts_at',new Date().toISOString()).is('cancelled_at',null).not('join_link','is',null),svc),
+  all<{meeting_id:string;user_id:string}>(s=>s.from('zarn_meeting_people').select('meeting_id,user_id'),svc),
  ]);
  const team=members.filter(m=>m.account_type==='member'&&!m.deactivated_at);
  // Messages are counted in the database, one count per person.
@@ -59,6 +62,8 @@ export async function POST(request:Request){
    projects:projList,
    work:{docs:mine.filter(d=>d.kind==='doc').length,sheets:mine.filter(d=>d.kind==='sheet').length,forms:mine.filter(d=>d.kind==='form').length,edits:versions.filter(v=>v.created_by===m.user_id).length,files:files.filter(f=>f.owner_id===m.user_id).length},
    activity:{messages:msgCounts[i],calls:calls.length,callMinutes:callMin},
+   meetings:(()=>{const mine=new Set(meetPeople.filter(x=>x.user_id===m.user_id).map(x=>x.meeting_id)),runs=meetRuns.filter(r=>mine.has(r.meeting_id)&&r.meeting);
+    return {count:runs.length,hosted:runs.filter(r=>r.meeting!.organizer_id===m.user_id).length,minutes:runs.reduce((s,r)=>s+r.meeting!.duration_min,0)};})(),
    doneList:done.slice(0,12).map(t=>({id:t.id,title:t.title,project:name(t.project_id),at:t.updated_at,late:!!t.due_at&&t.updated_at.slice(0,10)>t.due_at})),
    overdueList:overdue.slice(0,12).map(t=>({id:t.id,title:t.title,project:name(t.project_id),due:t.due_at!})),
   };
