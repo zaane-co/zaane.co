@@ -112,7 +112,7 @@ export function BizCustomers({archived}:{archived:boolean}){
  async function unmark(c:Contact){if(!await confirm({title:`Move ${c.name} back to leads?`,message:'They stay in Contacts as a lead.',confirm:'Move'}))return;await bizApi({action:'contact_customer',id:c.id,customer:false}).catch(()=>{});void load();}
  const leads=(d?.contacts??[]).filter(c=>!c.customer);
  return <div className="zn-page"><div className="zn-scroll" data-lenis-prevent>
-  <header className="zn-page-head zb-head"><div><h1>{archived?<><Archive size={20}/>Past customers</>:<><UserRound size={20}/>Customers</>}</h1><p>{archived?'Past customers. Restore one when you work with them again.':'People we work with now. Winning a deal adds them here.'}</p></div>
+  <header className="zn-page-head zb-head"><div><h1>{archived?<><Archive size={20}/>Archived customers</>:<><UserRound size={20}/>Active customers</>}</h1><p>{archived?'Past customers. Restore one when you work with them again.':'People we work with now. Winning a deal adds them here.'}</p></div>
    {!archived&&<div className="zb-acts"><button type="button" className="zn-btn is-primary" onClick={()=>setAdd(true)}><Plus size={15}/>Add customer</button></div>}</header>
   {err&&<p className="zb-err" role="alert">{err}</p>}
   <section className="zn-card zb-list-card zb-pad">
