@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 import {deliverDrop,hasDropTarget,isFileDrag} from './drop';
 import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
-import {HardDrive,BookUser,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,PieChart,Gauge} from 'lucide-react';
+import {HardDrive,BookUser,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,PieChart,Gauge,Activity,CalendarDays} from 'lucide-react';
 import {useAdminTheme,writeTheme} from '@/lib/admin-theme';
 import {useZarn} from './ZarnProvider';
 import {Avatar} from './format';
@@ -112,7 +112,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
  const leaveProfile=()=>{const st=history.state as {znProfile?:number}|null;if(st?.znProfile){const rest={...st};delete rest.znProfile;try{history.replaceState(rest,'',location.href);}catch{}}setProfileId(null);};
  const closeProfile=()=>{if((history.state as {znProfile?:number}|null)?.znProfile)history.back();else setProfileId(null);};
  return <ConfirmProvider><CallProvider><ShellCtx.Provider value={{open:setDialog,profile:openProfile}}>
- <div className={`zarn${light?' is-light':''}${isTab?' is-tab':' is-deep'}${routeArea==='drive'||routeArea==='mail'||routeArea==='performance'?' is-drive':''}${fileDrag&&hasDropTarget()?' is-file-drag':''}`} data-lenis-prevent>
+ <div className={`zarn${light?' is-light':''}${isTab?' is-tab':' is-deep'}${routeArea==='drive'||routeArea==='mail'?' is-drive':''}${fileDrag&&hasDropTarget()?' is-file-drag':''}`} data-lenis-prevent>
   <div className="zn-nav-wrap">
    <nav className="zn-rail" aria-label="Areas">
     <button type="button" className="zn-rail-logo" aria-label="Workspace menu" onClick={()=>setMenu(v=>!v)}><img src="/zarn%20logo2.png" alt="ZARN"/></button>
@@ -146,7 +146,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
    </nav>
    <aside className="zn-sidebar">
     <div className="zn-workspace">
-     <button type="button" className="zn-ws-btn" onClick={()=>setMenu(v=>!v)} aria-expanded={menu}><b>{area==='chat'?workspace:area==='business'?'Business':area==='finance'?'Finance':area==='projects'?'Projects':'Clients'}</b>{guest&&<span className="zn-guest-tag">Guest</span>}<ChevronDown size={14}/></button>
+     <button type="button" className="zn-ws-btn" onClick={()=>setMenu(v=>!v)} aria-expanded={menu}><b>{area==='chat'?workspace:area==='business'?'Business':area==='finance'?'Finance':area==='performance'?'Performance':area==='projects'?'Projects':'Clients'}</b>{guest&&<span className="zn-guest-tag">Guest</span>}<ChevronDown size={14}/></button>
      {area==='chat'&&<button type="button" className="zn-icon" aria-label="New message" data-tip="New message" onClick={()=>setDialog('dm')}><MessageSquarePlus size={17}/></button>}
      {area==='clients'&&canAddClient&&<button type="button" className="zn-icon" aria-label="Add client" data-tip="Add client" onClick={()=>setDialog('client')}><Plus size={18}/></button>}
      {menu&&<><button type="button" className="zn-scrim" aria-label="Close" onClick={()=>setMenu(false)}/><div className="zn-menu">
@@ -194,6 +194,19 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
        {link('/zarn/business/customers/archived',<Archive size={15}/>,'Archived customers')}
       </>)}
       <p className="zn-nav-note">Business runs on its own: its leads and customers are separate from Clients. Invoices and money are under Finance.</p>
+     </>}
+     {area==='performance'&&<>
+      {section('perf','Performance',<>
+       {link('/zarn/performance',<Gauge size={15}/>,'Overview')}
+       {link('/zarn/performance/tasks',<ListChecks size={15}/>,'Tasks')}
+       {link('/zarn/performance/projects',<FolderKanban size={15}/>,'Projects')}
+       {link('/zarn/performance/work',<FileText size={15}/>,'Work')}
+       {link('/zarn/performance/activity',<Activity size={15}/>,'Activity')}
+       {link('/zarn/performance/meetings',<CalendarDays size={15}/>,'Meetings')}
+      </>)}
+      {section('perfpeople','People',Object.values(z.people).filter(p=>p.account_type==='member'&&!p.deactivated_at).sort((a,b)=>a.display_name.localeCompare(b.display_name)).map(p=>
+       <Link key={p.user_id} href={`/zarn/performance/p/${p.user_id}`} className={`zn-nav-item${pathname===`/zarn/performance/p/${p.user_id}`?' is-active':''}`}><Avatar m={p} size={20}/><span>{p.display_name}</span></Link>))}
+      <p className="zn-nav-note">Only admins can see Performance.</p>
      </>}
      {area==='finance'&&<>
       {section('finbooks','Books',<>
