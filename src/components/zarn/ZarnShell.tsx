@@ -188,11 +188,14 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
      </>}
      {area==='business'&&<>
       {section('bizleads','Leads',<>
-       {link('/zarn/business/contacts',<Users size={15}/>,'Contacts')}
+       {link('/zarn/business/contacts',<Users size={15}/>,'All contacts')}
+       <div className="zn-nav-sub">
+        {link('/zarn/business/leads',<UserPlus size={14}/>,'Leads')}
+        {link('/zarn/business/customers',<UserRound size={14}/>,'Customers')}
+        {link('/zarn/business/customers/archived',<Archive size={14}/>,'Past customers')}
+       </div>
        {link('/zarn/business/companies',<Building2 size={15}/>,'Companies')}
        {link('/zarn/business/deals',<KanbanSquare size={15}/>,'Deals')}
-       {link('/zarn/business/customers',<UserRound size={15}/>,'Active customers')}
-       {link('/zarn/business/customers/archived',<Archive size={15}/>,'Archived customers')}
       </>)}
       <p className="zn-nav-note">Business runs on its own: its leads and customers are separate from Clients. Invoices and money are under Finance.</p>
      </>}

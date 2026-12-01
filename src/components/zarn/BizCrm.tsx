@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
 import {useRouter,useSearchParams} from 'next/navigation';
-import {Archive,ArchiveRestore,Building2,ClipboardList,FileSpreadsheet,FileText,Mail,Phone,Plus,Search,Trash2,Upload,UserRound,Users} from 'lucide-react';
+import {Archive,ArchiveRestore,Building2,ClipboardList,FileSpreadsheet,FileText,Mail,Phone,Plus,Search,Trash2,Upload,UserPlus,UserRound,Users} from 'lucide-react';
 import {ago,money} from '@/lib/crm';
 import {contactSources,sourceName,importFields,sumBy,stageOf,statusOf,billingOf,type Company,type Contact,type DealStage} from '@/lib/biz';
 import {fmtDay} from '@/lib/zarn-care';
@@ -26,10 +26,10 @@ const hue=(s:string)=>['#2563eb','#7c3aed','#0891b2','#d97706','#16a34a','#db277
 const Empty=({icon,title,body,children}:{icon:React.ReactNode;title:string;body:string;children?:React.ReactNode})=><div className="zb-empty-in">{icon}<b>{title}</b><p className="zn-note">{body}</p>{children}</div>;
 
 // Contacts: every person, added by hand, from a lead form or imported from a sheet.
-export function BizContacts(){
+export function BizContacts({only}:{only?:'leads'}={}){
  const {db,me}=useZarn(),router=useRouter(),params=useSearchParams(),confirm=useConfirm();
  const {d,err,setErr,load}=useCrm();
- const [f,setF]=useState<'all'|'leads'|'customers'>('all'),[q,setQ]=useState(''),[edit,setEdit]=useState<Contact|'new'|null>(null),[imp,setImp]=useState(false),[busy,setBusy]=useState(false);
+ const [f,setF]=useState<'all'|'leads'|'customers'>(only??'all'),[q,setQ]=useState(''),[edit,setEdit]=useState<Contact|'new'|null>(null),[imp,setImp]=useState(false),[busy,setBusy]=useState(false);
  const deep=params.get('c');
  useEffect(()=>{if(deep)router.replace(`/zarn/business/contacts/${deep}`);},[deep,router]);
  const list=useMemo(()=>{const t=q.trim().toLowerCase();return (d?.contacts??[]).filter(c=>(f==='all'||(f==='customers'?c.customer:!c.customer))&&(!t||`${c.name} ${c.email} ${c.company} ${c.phone} ${c.tags.join(' ')}`.toLowerCase().includes(t)));},[d,f,q]);
@@ -48,13 +48,13 @@ export function BizContacts(){
  }
  const n=(k:typeof f)=>(d?.contacts??[]).filter(c=>k==='all'||(k==='customers'?c.customer:!c.customer)).length;
  return <div className="zn-page"><div className="zn-scroll" data-lenis-prevent>
-  <header className="zn-page-head zb-head"><div><h1><Users size={20}/>Contacts</h1><p>Everyone we know. Add them by hand, import a sheet, or let a lead form fill this in.</p></div>
+  <header className="zn-page-head zb-head"><div>{only?<><h1><UserPlus size={20}/>Leads</h1><p>People we’re talking to who haven’t bought yet. Winning a deal makes them a customer.</p></>:<><h1><Users size={20}/>Contacts</h1><p>Everyone we know. Add them by hand, import a sheet, or let a lead form fill this in.</p></>}</div>
    <div className="zb-acts"><button type="button" className="zn-btn" disabled={busy} onClick={()=>void makeForm()}><ClipboardList size={15}/>{busy?'Creating…':'Lead form'}</button>
     <button type="button" className="zn-btn" onClick={()=>setImp(true)}><Upload size={15}/>Import sheet</button>
     <button type="button" className="zn-btn is-primary" onClick={()=>setEdit('new')}><Plus size={15}/>Add contact</button></div></header>
   {err&&<p className="zb-err" role="alert">{err}</p>}
   <section className="zn-card zb-list-card zb-pad">
-   <div className="zb-filter">{([['all','All'],['leads','Leads'],['customers','Customers']] as const).map(([k,l])=><button key={k} type="button" className={f===k?'is-on':''} onClick={()=>setF(k)}>{l} <small>{n(k)}</small></button>)}
+   <div className="zb-filter">{!only&&([['all','All'],['leads','Leads'],['customers','Customers']] as const).map(([k,l])=><button key={k} type="button" className={f===k?'is-on':''} onClick={()=>setF(k)}>{l} <small>{n(k)}</small></button>)}
     <label className="zb-search"><Search size={14}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search name, email, company, tag"/></label></div>
    {d===null?<p className="zn-note">Loading…</p>:!list.length?(q?<p className="zn-note">Nobody matches.</p>:<Empty icon={<Users size={22}/>} title="No contacts yet" body="Add someone, import a sheet from Excel or Google Sheets, or share a lead form."><div className="zb-acts"><button type="button" className="zn-btn" onClick={()=>setImp(true)}><Upload size={15}/>Import sheet</button><button type="button" className="zn-btn is-primary" onClick={()=>setEdit('new')}><Plus size={15}/>Add contact</button></div></Empty>):
     <ul className="zb-rows">{list.map(c=><li key={c.id}>
@@ -112,7 +112,7 @@ export function BizCustomers({archived}:{archived:boolean}){
  async function unmark(c:Contact){if(!await confirm({title:`Move ${c.name} back to leads?`,message:'They stay in Contacts as a lead.',confirm:'Move'}))return;await bizApi({action:'contact_customer',id:c.id,customer:false}).catch(()=>{});void load();}
  const leads=(d?.contacts??[]).filter(c=>!c.customer);
  return <div className="zn-page"><div className="zn-scroll" data-lenis-prevent>
-  <header className="zn-page-head zb-head"><div><h1>{archived?<><Archive size={20}/>Archived customers</>:<><UserRound size={20}/>Active customers</>}</h1><p>{archived?'Past customers. Restore one when you work with them again.':'People we work with now. Winning a deal adds them here.'}</p></div>
+  <header className="zn-page-head zb-head"><div><h1>{archived?<><Archive size={20}/>Past customers</>:<><UserRound size={20}/>Customers</>}</h1><p>{archived?'Past customers. Restore one when you work with them again.':'People we work with now. Winning a deal adds them here.'}</p></div>
    {!archived&&<div className="zb-acts"><button type="button" className="zn-btn is-primary" onClick={()=>setAdd(true)}><Plus size={15}/>Add customer</button></div>}</header>
   {err&&<p className="zb-err" role="alert">{err}</p>}
   <section className="zn-card zb-list-card zb-pad">
