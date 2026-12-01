@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 import {deliverDrop,hasDropTarget,isFileDrag} from './drop';
 import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
-import {HardDrive,BookUser,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail} from 'lucide-react';
+import {HardDrive,BookUser,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,PieChart} from 'lucide-react';
 import {useAdminTheme,writeTheme} from '@/lib/admin-theme';
 import {useZarn} from './ZarnProvider';
 import {Avatar} from './format';
@@ -29,8 +29,8 @@ import {usePushState} from '@/lib/zarn-push-client';
 import CallProvider from './CallProvider';
 import {ChannelRow,ShellCtx,useNav,type Dialog} from './nav';
 
-type Area='chat'|'business'|'clients'|'projects'|'drive'|'mail';
-const areaOf=(p:string):Area=>p.startsWith('/zarn/mail')?'mail':p.startsWith('/zarn/drive')||p.startsWith('/zarn/docs')||p.startsWith('/zarn/sheets')||p.startsWith('/zarn/forms')?'drive':p.startsWith('/zarn/projects')?'projects':p.startsWith('/zarn/clients')||p.startsWith('/zarn/crm')||p.startsWith('/zarn/business/clients')?'clients':p.startsWith('/zarn/business')?'business':'chat';
+type Area='chat'|'business'|'finance'|'clients'|'projects'|'drive'|'mail';
+const areaOf=(p:string):Area=>p.startsWith('/zarn/mail')?'mail':p.startsWith('/zarn/drive')||p.startsWith('/zarn/docs')||p.startsWith('/zarn/sheets')||p.startsWith('/zarn/forms')?'drive':p.startsWith('/zarn/projects')?'projects':p.startsWith('/zarn/clients')||p.startsWith('/zarn/crm')||p.startsWith('/zarn/business/clients')?'clients':p==='/zarn/business'||/^\/zarn\/business\/(invoices|money|receipts|bills)(\/|$)/.test(p)?'finance':p.startsWith('/zarn/business')?'business':'chat';
 // Phone tab roots (tab bar visible). Inside a conversation the tab bar hides and a back arrow shows instead.
 const tabs=['/zarn/home','/zarn/todos','/zarn/drive','/zarn/projects','/zarn/clients'];
 
@@ -103,7 +103,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
  const link=(href:string,icon:React.ReactNode,label:string,badge?:number,exact=true)=><Link href={href} className={`zn-nav-item is-big-link${(exact?pathname===href:pathname.startsWith(href))?' is-active':''}${badge?' is-unread':''}`}>{icon}<span>{label}</span>{badge?<em className="zn-badge">{badge}</em>:null}</Link>;
  // Home on a computer opens #general (or the first open channel), like it does on sign-in.
  const homeHref=()=>{const c=channels.find(x=>x.name==='general'&&!x.archived_at&&z.membership[x.id])??channels.find(x=>x.kind!=='dm'&&!x.archived_at&&z.membership[x.id]);return c?`/zarn/c/${c.id}`:'/zarn';};
- const railBtn=(a:Area,icon:React.ReactNode,label:string,badge:number)=><button type="button" className={`zn-rail-btn${area===a?' is-on':''}`} aria-pressed={area===a} onClick={()=>{setArea(a);if(routeArea!==a)router.push(a==='chat'?homeHref():`/zarn/${a}`);}}><span className="zn-rail-icon">{icon}{badge>0&&<em>{badge>99?'99+':badge}</em>}</span><small>{label}</small></button>;
+ const railBtn=(a:Area,icon:React.ReactNode,label:string,badge:number)=><button type="button" className={`zn-rail-btn${area===a?' is-on':''}`} aria-pressed={area===a} onClick={()=>{setArea(a);if(routeArea!==a)router.push(a==='chat'?homeHref():a==='business'?'/zarn/business/contacts':a==='finance'?'/zarn/business':`/zarn/${a}`);}}><span className="zn-rail-icon">{icon}{badge>0&&<em>{badge>99?'99+':badge}</em>}</span><small>{label}</small></button>;
  const tab=(href:string,icon:React.ReactNode,label:string,badge:number,go=href)=>{const on=pathname===href||(href==='/zarn/home'&&pathname==='/zarn');return <Link href={go} className={`zn-tab${on?' is-on':''}`} aria-label={label} aria-current={on?'page':undefined}><span className="zn-tab-icon">{icon}{badge>0&&<em>{badge>99?'99+':badge}</em>}</span><small className="zn-tab-label">{label}</small></Link>;};
  const quickAction=(icon:React.ReactNode,label:string,go:()=>void)=><button type="button" role="menuitem" className="zn-quick-item" onClick={()=>{setQuick(false);go();}}><span>{icon}</span><small>{label}</small></button>;
 
@@ -121,6 +121,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
     {!guest&&<button type="button" className={`zn-rail-btn${area==='mail'?' is-on':''}`} aria-pressed={area==='mail'} onClick={()=>{setArea('mail');if(pathname!=='/zarn/mail')router.push('/zarn/mail');}}><span className="zn-rail-icon"><Mail size={20}/></span><small>Mail</small></button>}
     {!guest&&railBtn('projects',<FolderKanban size={20}/>,'Projects',badges.projects)}
     {canBusiness&&railBtn('business',<TrendingUp size={20}/>,'Business',0)}
+    {canBusiness&&railBtn('finance',<Landmark size={20}/>,'Finance',0)}
     {!guest&&railBtn('clients',<Briefcase size={20}/>,'Clients',badges.clients)}
     {!guest&&<button type="button" className={`zn-rail-btn${dialog==='assistant'?' is-on':''}`} aria-pressed={dialog==='assistant'} onClick={()=>setDialog('assistant')}><span className="zn-rail-icon zn-rail-zbot"><ZBotMark size={22}/></span><small>Z-BOT</small></button>}
     <div className="zn-rail-foot">
@@ -144,7 +145,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
    </nav>
    <aside className="zn-sidebar">
     <div className="zn-workspace">
-     <button type="button" className="zn-ws-btn" onClick={()=>setMenu(v=>!v)} aria-expanded={menu}><b>{area==='chat'?workspace:area==='business'?'Business':area==='projects'?'Projects':'Clients'}</b>{guest&&<span className="zn-guest-tag">Guest</span>}<ChevronDown size={14}/></button>
+     <button type="button" className="zn-ws-btn" onClick={()=>setMenu(v=>!v)} aria-expanded={menu}><b>{area==='chat'?workspace:area==='business'?'Business':area==='finance'?'Finance':area==='projects'?'Projects':'Clients'}</b>{guest&&<span className="zn-guest-tag">Guest</span>}<ChevronDown size={14}/></button>
      {area==='chat'&&<button type="button" className="zn-icon" aria-label="New message" data-tip="New message" onClick={()=>setDialog('dm')}><MessageSquarePlus size={17}/></button>}
      {area==='clients'&&canAddClient&&<button type="button" className="zn-icon" aria-label="Add client" data-tip="Add client" onClick={()=>setDialog('client')}><Plus size={18}/></button>}
      {menu&&<><button type="button" className="zn-scrim" aria-label="Close" onClick={()=>setMenu(false)}/><div className="zn-menu">
@@ -191,14 +192,21 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
        {link('/zarn/business/customers',<UserRound size={15}/>,'Active customers')}
        {link('/zarn/business/customers/archived',<Archive size={15}/>,'Archived customers')}
       </>)}
-      {section('bizmoney','Money',<>
-      {link('/zarn/business',<TrendingUp size={15}/>,'Overview')}
-      {link('/zarn/business/invoices',<FileText size={15}/>,'Invoices',0,false)}
-      {link('/zarn/business/money',<Wallet size={15}/>,'Money')}
-      {link('/zarn/business/receipts',<Receipt size={15}/>,'Receipts')}
-      {link('/zarn/business/bills',<CalendarClock size={15}/>,'Bills')}
+      <p className="zn-nav-note">Business runs on its own: its leads and customers are separate from Clients. Invoices and money are under Finance.</p>
+     </>}
+     {area==='finance'&&<>
+      {section('finbooks','Books',<>
+       {link('/zarn/business',<PieChart size={15}/>,'Overview')}
+       {link('/zarn/business/money',<Wallet size={15}/>,'Money')}
       </>)}
-      <p className="zn-nav-note">Business runs on its own: its leads, customers and money are separate from Clients.</p>
+      {section('finin','Money in',<>
+       {link('/zarn/business/invoices',<FileText size={15}/>,'Invoices',0,false)}
+      </>)}
+      {section('finout','Money out',<>
+       {link('/zarn/business/bills',<CalendarClock size={15}/>,'Bills')}
+       {link('/zarn/business/receipts',<Receipt size={15}/>,'Receipts')}
+      </>)}
+      <p className="zn-nav-note">Finance covers the Business side: what you invoice, what you spend, and what’s in the bank.</p>
      </>}
      {area==='projects'&&<>
       {link('/zarn/projects',<FolderKanban size={15}/>,'All projects')}
