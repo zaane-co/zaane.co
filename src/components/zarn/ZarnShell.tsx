@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 import {deliverDrop,hasDropTarget,isFileDrag} from './drop';
 import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
-import {HardDrive,BookUser,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,PieChart} from 'lucide-react';
+import {HardDrive,BookUser,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,PieChart,Gauge} from 'lucide-react';
 import {useAdminTheme,writeTheme} from '@/lib/admin-theme';
 import {useZarn} from './ZarnProvider';
 import {Avatar} from './format';
@@ -29,8 +29,8 @@ import {usePushState} from '@/lib/zarn-push-client';
 import CallProvider from './CallProvider';
 import {ChannelRow,ShellCtx,useNav,type Dialog} from './nav';
 
-type Area='chat'|'business'|'finance'|'clients'|'projects'|'drive'|'mail';
-const areaOf=(p:string):Area=>p.startsWith('/zarn/mail')?'mail':p.startsWith('/zarn/drive')||p.startsWith('/zarn/docs')||p.startsWith('/zarn/sheets')||p.startsWith('/zarn/forms')?'drive':p.startsWith('/zarn/projects')?'projects':p.startsWith('/zarn/clients')||p.startsWith('/zarn/crm')||p.startsWith('/zarn/business/clients')?'clients':p==='/zarn/business'||/^\/zarn\/business\/(invoices|money|receipts|bills)(\/|$)/.test(p)?'finance':p.startsWith('/zarn/business')?'business':'chat';
+type Area='chat'|'business'|'finance'|'performance'|'clients'|'projects'|'drive'|'mail';
+const areaOf=(p:string):Area=>p.startsWith('/zarn/performance')?'performance':p.startsWith('/zarn/mail')?'mail':p.startsWith('/zarn/drive')||p.startsWith('/zarn/docs')||p.startsWith('/zarn/sheets')||p.startsWith('/zarn/forms')?'drive':p.startsWith('/zarn/projects')?'projects':p.startsWith('/zarn/clients')||p.startsWith('/zarn/crm')||p.startsWith('/zarn/business/clients')?'clients':p==='/zarn/business'||/^\/zarn\/business\/(invoices|money|receipts|bills)(\/|$)/.test(p)?'finance':p.startsWith('/zarn/business')?'business':'chat';
 // Phone tab roots (tab bar visible). Inside a conversation the tab bar hides and a back arrow shows instead.
 const tabs=['/zarn/home','/zarn/todos','/zarn/drive','/zarn/projects','/zarn/clients'];
 
@@ -112,7 +112,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
  const leaveProfile=()=>{const st=history.state as {znProfile?:number}|null;if(st?.znProfile){const rest={...st};delete rest.znProfile;try{history.replaceState(rest,'',location.href);}catch{}}setProfileId(null);};
  const closeProfile=()=>{if((history.state as {znProfile?:number}|null)?.znProfile)history.back();else setProfileId(null);};
  return <ConfirmProvider><CallProvider><ShellCtx.Provider value={{open:setDialog,profile:openProfile}}>
- <div className={`zarn${light?' is-light':''}${isTab?' is-tab':' is-deep'}${routeArea==='drive'||routeArea==='mail'?' is-drive':''}${fileDrag&&hasDropTarget()?' is-file-drag':''}`} data-lenis-prevent>
+ <div className={`zarn${light?' is-light':''}${isTab?' is-tab':' is-deep'}${routeArea==='drive'||routeArea==='mail'||routeArea==='performance'?' is-drive':''}${fileDrag&&hasDropTarget()?' is-file-drag':''}`} data-lenis-prevent>
   <div className="zn-nav-wrap">
    <nav className="zn-rail" aria-label="Areas">
     <button type="button" className="zn-rail-logo" aria-label="Workspace menu" onClick={()=>setMenu(v=>!v)}><img src="/zarn%20logo2.png" alt="ZARN"/></button>
@@ -122,6 +122,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
     {!guest&&railBtn('projects',<FolderKanban size={20}/>,'Projects',badges.projects)}
     {canBusiness&&railBtn('business',<TrendingUp size={20}/>,'Business',0)}
     {canBusiness&&railBtn('finance',<Landmark size={20}/>,'Finance',0)}
+    {staffAdmin&&!guest&&railBtn('performance',<Gauge size={20}/>,'Performance',0)}
     {!guest&&railBtn('clients',<Briefcase size={20}/>,'Clients',badges.clients)}
     {!guest&&<button type="button" className={`zn-rail-btn${dialog==='assistant'?' is-on':''}`} aria-pressed={dialog==='assistant'} onClick={()=>setDialog('assistant')}><span className="zn-rail-icon zn-rail-zbot"><ZBotMark size={22}/></span><small>Z-BOT</small></button>}
     <div className="zn-rail-foot">
