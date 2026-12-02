@@ -40,7 +40,8 @@ const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('service_save'),name:z.string().trim().min(1,'Name the service.').max(80)}),
  z.object({action:z.literal('service_delete'),id}),
  z.object({action:z.literal('contact_detail'),id}),
- z.object({action:z.literal('activity_add'),contact_id:id,deal_id:id.nullable().default(null),kind:z.enum(['note','call','meeting','email']),body:z.string().trim().min(1,'Write something.').max(10000),happened_at:z.iso.datetime({offset:true}).optional(),follow_up_on:day.nullable().default(null)}),
+ z.object({action:z.literal('contacts_bulk'),ids:z.array(id).min(1).max(1000),owner_id:id.nullable().optional(),priority:z.enum(['','low','medium','high']).optional(),add_tag:z.string().trim().min(1).max(40).optional(),customer:z.boolean().optional(),remove:z.boolean().optional()}),
+ z.object({action:z.literal('activity_add'),contact_id:id,deal_id:id.nullable().default(null),for_user:id.optional(),kind:z.enum(['note','call','meeting','email']),body:z.string().trim().min(1,'Write something.').max(10000),happened_at:z.iso.datetime({offset:true}).optional(),follow_up_on:day.nullable().default(null)}),
  z.object({action:z.literal('activity_delete'),id}),
  z.object({action:z.literal('deal_move'),id,stage:stageKey,position:z.number()}),
  z.object({action:z.literal('deal_delete'),id}),
@@ -89,9 +90,16 @@ export async function POST(request:Request){
  const loadInv=async(i:string)=>(await db.from('zarn_biz_invoices').select('*').eq('id',i).maybeSingle()).data;
  switch(b.action){
   case 'contacts':{
-   const [{data,error},{data:companies},{data:deals}]=await Promise.all([db.from('zarn_biz_contacts').select('*').order('created_at',{ascending:false}).limit(5000),db.from('zarn_biz_companies').select('*').order('name'),db.from('zarn_biz_deals').select('id,title,contact_id,company_id,stage,value,currency,billing,services,contract_status,start_on,end_on,ongoing,renew_on')]);
+   const [{data,error},{data:companies},{data:deals},{data:acts}]=await Promise.all([db.from('zarn_biz_contacts').select('*').order('created_at',{ascending:false}).limit(5000),db.from('zarn_biz_companies').select('*').order('name'),db.from('zarn_biz_deals').select('id,title,contact_id,company_id,stage,value,currency,billing,services,contract_status,start_on,end_on,ongoing,renew_on'),
+    db.from('zarn_biz_activities').select('contact_id,happened_at,follow_up_on,todo:zarn_todos(done_at)').order('happened_at',{ascending:false}).limit(20000)]);
    if(error)return fail('Business isn’t set up yet. The database update still needs to be applied.',503);
-   return Response.json({contacts:data,companies:companies??[],deals:deals??[]});
+   // Last time anything happened with each person, and their next open follow-up.
+   const last:Record<string,string>={},next:Record<string,string>={};
+   for(const a of (acts??[]) as unknown as {contact_id:string;happened_at:string;follow_up_on:string|null;todo:{done_at:string|null}|null}[]){
+    if(!last[a.contact_id])last[a.contact_id]=a.happened_at;
+    if(a.follow_up_on&&!a.todo?.done_at&&(!next[a.contact_id]||a.follow_up_on<next[a.contact_id]))next[a.contact_id]=a.follow_up_on;
+   }
+   return Response.json({contacts:(data??[]).map(c=>({...c,last_activity_at:last[c.id]??null,next_follow_up:next[c.id]??null})),companies:companies??[],deals:deals??[]});
   }
   case 'contact_save':{
    const {id:rowId,company_industry,company_size,follow_up_on,...v}=b;const co=await companyFor(db,v.company,me.user_id);
@@ -202,11 +210,22 @@ export async function POST(request:Request){
    if(!c)return fail('Contact not found.',404);
    // A follow-up date puts a reminder in the To-dos of whoever wrote it.
    let todo:string|null=null;
-   if(b.follow_up_on){const {data:t}=await db.from('zarn_todos').insert({user_id:me.user_id,body:`Follow up with ${c.name}: ${b.body}`.slice(0,500),due_at:b.follow_up_on}).select('id').single();todo=t?.id??null;}
+   if(b.follow_up_on){const {data:t}=await db.from('zarn_todos').insert({user_id:b.for_user??me.user_id,body:`Follow up with ${c.name}: ${b.body}`.slice(0,500),due_at:b.follow_up_on}).select('id').single();todo=t?.id??null;}
    const {data,error}=await db.from('zarn_biz_activities').insert({contact_id:b.contact_id,deal_id:b.deal_id,kind:b.kind,body:b.body,happened_at:b.happened_at??now,follow_up_on:b.follow_up_on,todo_id:todo,created_by:me.user_id}).select('id').single();
    if(error)return fail('Could not save that.');
    await db.from('zarn_biz_contacts').update({updated_at:now}).eq('id',b.contact_id);
    return Response.json({ok:true,id:data.id});
+  }
+  case 'contacts_bulk':{
+   if(b.remove){await db.from('zarn_biz_contacts').delete().in('id',b.ids);return Response.json({ok:true});}
+   const patch:Record<string,unknown>={updated_at:now};
+   if(b.owner_id!==undefined)patch.owner_id=b.owner_id;
+   if(b.priority!==undefined)patch.priority=b.priority;
+   if(b.customer!==undefined){patch.customer=b.customer;patch.customer_since=b.customer?now:null;patch.archived_at=null;}
+   if(Object.keys(patch).length>1)await db.from('zarn_biz_contacts').update(patch).in('id',b.ids);
+   if(b.add_tag){const {data:rows}=await db.from('zarn_biz_contacts').select('id,tags').in('id',b.ids);
+    for(const c of rows??[])if(!(c.tags as string[]).some(t=>t.toLowerCase()===b.add_tag!.toLowerCase()))await db.from('zarn_biz_contacts').update({tags:[...c.tags,b.add_tag].slice(0,20)}).eq('id',c.id);}
+   return Response.json({ok:true});
   }
   case 'activity_delete':{
    const {data:a}=await db.from('zarn_biz_activities').select('todo_id').eq('id',b.id).maybeSingle();

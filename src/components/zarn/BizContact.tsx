@@ -8,7 +8,8 @@ import {fmtDay,lagosToday} from '@/lib/zarn-care';
 import {useConfirm} from './ConfirmProvider';
 import {useZarn} from './ZarnProvider';
 import {bizApi,sums} from './BizMoney';
-import {ContactDialog} from './BizCrm';
+import {ContactDialog,BizReminder} from './BizCrm';
+import BizEmail from './BizEmail';
 import {DealDialog} from './BizDeals';
 
 type Inv={id:string;number:string;status:string;total:number;amount_paid:number;currency:string;issue_date:string;due_date:string};
@@ -21,7 +22,7 @@ const localNow=()=>{const d=new Date(Date.now()+3600_000);return d.toISOString()
 // One person's page: who they are, the work and contracts we have with them, invoices, and everything that happened.
 export default function BizContact({id}:{id:string}){
  const confirm=useConfirm(),{people}=useZarn();
- const [d,setD]=useState<Data|null>(null),[err,setErr]=useState(''),[edit,setEdit]=useState(false),[deal,setDeal]=useState<Deal|'new'|null>(null);
+ const [mail,setMail]=useState(false),[remind,setRemind]=useState(false),[d,setD]=useState<Data|null>(null),[err,setErr]=useState(''),[edit,setEdit]=useState(false),[deal,setDeal]=useState<Deal|'new'|null>(null);
  const load=useCallback(async()=>{try{setD(await bizApi<Data>({action:'contact_detail',id}));setErr('');}catch(e){setErr((e as Error).message);}},[id]);
  useEffect(()=>{void (async()=>{await load();})();},[load]);
  const c=d?.contact;
@@ -50,7 +51,7 @@ export default function BizContact({id}:{id:string}){
    <span className="zb-avatar zbc-av" style={{background:hue(c.name)}}>{(c.name.trim()[0]??'?').toUpperCase()}</span>
    <div><h1>{c.name}{c.customer?<span className="zb-badge" style={{background:c.archived_at?'#52525b':'#16a34a'}}>{c.archived_at?'Past customer':'Customer'}</span>:<span className="zb-badge" style={{background:'#2563eb'}}>Lead</span>}</h1>
     <p>{[c.job_title,c.company].filter(Boolean).join(' at ')||'No company yet'}</p></div></div>
-   <div className="zb-acts">{c.email&&<a className="zn-btn" href={`mailto:${c.email}`}><Mail size={15}/>Email</a>}{c.phone&&<a className="zn-btn" href={`tel:${c.phone}`}><Phone size={15}/>Call</a>}
+   <div className="zb-acts">{c.email&&<button type="button" className="zn-btn" onClick={()=>setMail(true)}><Mail size={15}/>Email</button>}<button type="button" className="zn-btn" onClick={()=>setRemind(true)}><BellRing size={15}/>Reminder</button>{c.phone&&<a className="zn-btn" href={`tel:${c.phone}`}><Phone size={15}/>Call</a>}
     <Link className="zn-btn" href={`/zarn/business/contacts/${c.id}/edit`}><Pencil size={15}/>Edit</Link><button type="button" className="zn-btn is-primary" onClick={()=>setDeal('new')}><Plus size={15}/>New deal</button></div></header>
   {err&&<p className="zb-err" role="alert">{err}</p>}
   {stats&&<div className="zn-crm-stats">
@@ -112,11 +113,14 @@ export default function BizContact({id}:{id:string}){
     {d.company&&<section className="zbc-card"><header><h2>{d.company.name}</h2></header>
      <ul className="zbc-facts">{d.company.website&&<li><Globe size={14}/><span>{d.company.website}</span></li>}{d.company.email&&<li><Mail size={14}/><span>{d.company.email}</span></li>}{d.company.phone&&<li><Phone size={14}/><span>{d.company.phone}</span></li>}{d.company.address&&<li><MapPin size={14}/><span>{d.company.address}</span></li>}</ul>
      <Link href="/zarn/business/companies" className="zn-link">Open Companies</Link></section>}
+    {c.email&&<EmailHistory email={c.email} onWrite={()=>setMail(true)}/>}
     <section className="zbc-card"><header><h2>Invoices</h2><Link className="zn-btn" href={`/zarn/business/invoices/new?c=${c.id}`}><Plus size={14}/>New</Link></header>
      {!d.invoices.length?<p className="zn-note">No invoices yet.</p>:<ul className="zbc-inv">{d.invoices.slice(0,10).map(i=><li key={i.id}><Link href={`/zarn/business/invoices/${i.id}`}><b>{i.number}</b><small>{fmtDay(i.issue_date)} · {i.status}</small></Link><span>{money(Number(i.total),i.currency)}</span></li>)}</ul>}
     </section>
    </aside>
   </div>
+  {mail&&<BizEmail contactId={c.id} name={c.name} email={c.email} onClose={()=>setMail(false)} onSent={()=>void load()}/>}
+  {remind&&<BizReminder contacts={[{id:c.id,name:c.name,owner_id:c.owner_id}]} onClose={()=>setRemind(false)} onDone={()=>{setRemind(false);void load();}}/>}
   {edit&&<ContactDialog contact={c} companies={d.companies} onClose={()=>setEdit(false)} onDone={()=>{setEdit(false);void load();}}/>}
   {deal&&<DealDialog deal={deal==='new'?null:deal} stage={deal==='new'?'new':deal.stage} contacts={[{id:c.id,name:c.name,company:c.company,company_id:c.company_id,email:c.email}]} services={d.services} contactId={c.id}
    onDelete={deal!=='new'?()=>void removeDeal(deal):undefined} onClose={()=>setDeal(null)} onDone={()=>{setDeal(null);void load();}}/>}
@@ -141,4 +145,19 @@ function AddActivity({contactId,deals,onDone}:{contactId:string;deals:Deal[];onD
    <button type="submit" className="zn-btn is-primary" disabled={busy||!body.trim()}><MessageSquare size={14}/>{busy?'Saving…':'Add to timeline'}</button>
   </div>
  </form>;
+}
+
+// Emails with this person, straight from the signed-in teammate's Zoho mailbox.
+function EmailHistory({email,onWrite}:{email:string;onWrite:()=>void}){
+ const [rows,setRows]=useState<{id:string;subject:string;summary:string;from:string;fromAddress:string;at:number}[]|null>(null),[note,setNote]=useState('');
+ useEffect(()=>{let live=true;void (async()=>{
+  const r=await fetch('/api/zarn/mail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'search',q:email})});
+  const j=await r.json().catch(()=>({}));if(!live)return;
+  if(!r.ok){setNote(r.status===409?'Connect Zoho Mail to see emails with them here.':'Couldn’t load emails right now.');setRows([]);return;}
+  setRows((j.messages??[]).sort((a:{at:number},b:{at:number})=>b.at-a.at));})();return()=>{live=false;};},[email]);
+ return <section className="zbc-card"><header><h2>Emails</h2><button type="button" className="zn-btn" onClick={onWrite}><Mail size={14}/>Write</button></header>
+  {rows===null?<p className="zn-note">Loading…</p>:note?<p className="zn-note">{note} {note.startsWith('Connect')&&<Link href="/zarn/mail" className="zn-link">Open Mail</Link>}</p>:!rows.length?<p className="zn-note">No emails with them in your mailbox yet.</p>:
+   <ul className="zbc-mails">{rows.slice(0,15).map(m=>{const inbound=m.fromAddress.toLowerCase().includes(email.toLowerCase());return <li key={m.id}>
+    <span className={`zbc-dir${inbound?' is-in':''}`}>{inbound?'In':'Out'}</span><div><b>{m.subject||'(no subject)'}</b><small>{m.summary}</small></div><time>{m.at?new Date(m.at).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):''}</time></li>;})}</ul>}
+  </section>;
 }

@@ -2,12 +2,14 @@
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
 import {useRouter,useSearchParams} from 'next/navigation';
-import {Archive,ArchiveRestore,Building2,ClipboardList,FileSpreadsheet,FileText,Mail,Phone,Plus,Search,Trash2,Upload,UserPlus,UserRound,Users} from 'lucide-react';
+import {Archive,ArchiveRestore,ArrowDown,ArrowUp,BellRing,Building2,ClipboardList,Download,FileSpreadsheet,FileText,Mail,MessageSquare,Phone,Plus,Search,Trash2,Upload,UserPlus,UserRound,Users} from 'lucide-react';
 import {ago,money} from '@/lib/crm';
-import {contactSources,sourceName,importFields,sumBy,stageOf,statusOf,billingOf,type Company,type Contact,type DealStage} from '@/lib/biz';
-import {fmtDay} from '@/lib/zarn-care';
+import {contactSources,sourceName,importFields,sumBy,csv,priorities,stageOf,statusOf,billingOf,type Company,type Contact,type DealStage} from '@/lib/biz';
+import {fmtDay,lagosToday} from '@/lib/zarn-care';
 import {blankForm,blankQ,type Form} from '@/lib/form';
 import {useZarn} from './ZarnProvider';
+import {Avatar} from './format';
+import BizEmail from './BizEmail';
 import {useConfirm} from './ConfirmProvider';
 import {Modal} from './Dialogs';
 import {bizApi,sums} from './BizMoney';
@@ -25,15 +27,32 @@ const initial=(s:string)=>(s.trim()[0]??'?').toUpperCase();
 const hue=(s:string)=>['#2563eb','#7c3aed','#0891b2','#d97706','#16a34a','#db2777','#4f46e5','#0d9488'][[...s].reduce((a,c)=>a+c.charCodeAt(0),0)%8];
 const Empty=({icon,title,body,children}:{icon:React.ReactNode;title:string;body:string;children?:React.ReactNode})=><div className="zb-empty-in">{icon}<b>{title}</b><p className="zn-note">{body}</p>{children}</div>;
 
-// Contacts: every person, added by hand, from a lead form or imported from a sheet.
+// Contacts: everyone, as a table you can sort, filter and act on in bulk. Leads uses the same table, filtered.
 export function BizContacts({only}:{only?:'leads'}={}){
- const {db,me}=useZarn(),router=useRouter(),params=useSearchParams(),confirm=useConfirm();
+ const {db,me,people}=useZarn(),router=useRouter(),params=useSearchParams(),confirm=useConfirm();
  const {d,err,setErr,load}=useCrm();
- const [f,setF]=useState<'all'|'leads'|'customers'>(only??'all'),[q,setQ]=useState(''),[edit,setEdit]=useState<Contact|'new'|null>(null),[imp,setImp]=useState(false),[busy,setBusy]=useState(false);
+ const [f,setF]=useState<'all'|'leads'|'customers'>(only??'all'),[q,setQ]=useState(''),[imp,setImp]=useState(false),[busy,setBusy]=useState(false);
+ const [owner,setOwner]=useState(''),[prio,setPrio]=useState(''),[tag,setTag]=useState(''),[due,setDue]=useState(false);
+ const [sort,setSort]=useState<{k:string;desc:boolean}>({k:'added',desc:true}),[sel,setSel]=useState<Set<string>>(new Set()),[limit,setLimit]=useState(200);
+ const [mail,setMail]=useState<Contact|null>(null),[remind,setRemind]=useState<Contact[]|null>(null),[bulkTag,setBulkTag]=useState('');
  const deep=params.get('c');
  useEffect(()=>{if(deep)router.replace(`/zarn/business/contacts/${deep}`);},[deep,router]);
- const list=useMemo(()=>{const t=q.trim().toLowerCase();return (d?.contacts??[]).filter(c=>(f==='all'||(f==='customers'?c.customer:!c.customer))&&(!t||`${c.name} ${c.email} ${c.company} ${c.phone} ${c.tags.join(' ')}`.toLowerCase().includes(t)));},[d,f,q]);
- async function remove(c:Contact){if(!await confirm({title:`Delete ${c.name}?`,message:'Their deals stay on the board without a contact.',confirm:'Delete',danger:true}))return;try{await bizApi({action:'contact_delete',id:c.id});void load();}catch(e){setErr((e as Error).message);}}
+ const today=lagosToday();
+ const openDeals=useMemo(()=>{const m:Record<string,{n:number;sum:Record<string,number>}>={};for(const x of d?.deals??[]){if(!x.contact_id||x.stage==='won'||x.stage==='lost')continue;const e=m[x.contact_id]??={n:0,sum:{}};e.n++;if(x.value!=null)e.sum[x.currency]=(e.sum[x.currency]??0)+Number(x.value);}return m;},[d]);
+ const tags=useMemo(()=>[...new Set((d?.contacts??[]).flatMap(c=>c.tags))].sort(),[d]);
+ const status=(c:Contact)=>!c.customer?'Lead':c.archived_at?'Past customer':'Customer';
+ const val=(c:Contact,k:string):string|number=>k==='name'?c.name.toLowerCase():k==='company'?c.company.toLowerCase():k==='status'?status(c):k==='priority'?['','low','medium','high'].indexOf(c.priority??''):
+  k==='owner'?(c.owner_id?people[c.owner_id]?.display_name??'':'').toLowerCase():k==='last'?c.last_activity_at??'':k==='next'?c.next_follow_up??'9999':k==='deals'?Object.values(openDeals[c.id]?.sum??{}).reduce((a,b)=>a+b,0):c.created_at;
+ const list=useMemo(()=>{const t=q.trim().toLowerCase();
+  return (d?.contacts??[]).filter(c=>(f==='all'||(f==='customers'?c.customer:!c.customer))&&(!owner||(owner==='none'?!c.owner_id:c.owner_id===owner))&&(!prio||c.priority===prio)&&(!tag||c.tags.includes(tag))&&(!due||(!!c.next_follow_up&&c.next_follow_up<=today))
+   &&(!t||`${c.name} ${c.email} ${c.company} ${c.phone} ${c.whatsapp??''} ${c.job_title} ${c.tags.join(' ')} ${c.city}`.toLowerCase().includes(t)))
+   .sort((a,b)=>{const x=val(a,sort.k),y=val(b,sort.k);const r=x<y?-1:x>y?1:0;return sort.desc?-r:r;});
+ },[d,f,q,owner,prio,tag,due,sort,people,openDeals,today]);// eslint-disable-line react-hooks/exhaustive-deps
+ const shown=list.slice(0,limit),allOn=shown.length>0&&shown.every(c=>sel.has(c.id));
+ const toggle=(id:string)=>setSel(s=>{const n=new Set(s);if(n.has(id))n.delete(id);else n.add(id);return n;});
+ const picked=(d?.contacts??[]).filter(c=>sel.has(c.id));
+ async function bulk(patch:Record<string,unknown>,msg:string){try{await bizApi({action:'contacts_bulk',ids:[...sel],...patch});window.dispatchEvent(new CustomEvent('zarn-toast',{detail:msg}));if(patch.remove)setSel(new Set());void load();}catch(e){setErr((e as Error).message);}}
+ async function removeSel(){if(!await confirm({title:`Delete ${sel.size} contact${sel.size===1?'':'s'}?`,message:'Their deals stay on the board without a contact. This can’t be undone.',confirm:'Delete',danger:true}))return;void bulk({remove:true},'Deleted');}
  // A ready-made lead form: the usual questions, open to anyone, adding each answer here as a contact with a new deal.
  async function makeForm(){
   setBusy(true);setErr('');
@@ -46,31 +65,87 @@ export function BizContacts({only}:{only?:'leads'}={}){
   if(error){setErr('Could not create the form.');setBusy(false);return;}
   router.push(`/zarn/forms/${id}`);
  }
+ function exportCsv(){const rows=[['Name','Job title','Company','Email','Phone','WhatsApp','Status','Priority','Owner','City','Country','Tags','Last activity','Next follow-up','Added'],
+  ...list.map(c=>[c.name,c.job_title,c.company,c.email,c.phone,c.whatsapp??'',status(c),c.priority??'',c.owner_id?people[c.owner_id]?.display_name??'':'',c.city,c.country,c.tags.join('; '),c.last_activity_at?.slice(0,10)??'',c.next_follow_up??'',c.created_at.slice(0,10)])];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv(rows)],{type:'text/csv'}));a.download=`contacts-${today}.csv`;a.click();}
  const n=(k:typeof f)=>(d?.contacts??[]).filter(c=>k==='all'||(k==='customers'?c.customer:!c.customer)).length;
+ const team=Object.values(people).filter(p=>p.account_type==='member'&&!p.deactivated_at).sort((a,b)=>a.display_name.localeCompare(b.display_name));
+ const th=(k:string,label:string,cls='')=><th className={cls}><button type="button" className={sort.k===k?'is-on':''} onClick={()=>setSort(s=>({k,desc:s.k===k?!s.desc:k!=='name'&&k!=='company'&&k!=='next'}))}>{label}{sort.k===k&&(sort.desc?<ArrowDown size={12}/>:<ArrowUp size={12}/>)}</button></th>;
+ const pr=(k:string)=>priorities.find(p=>p.key===k);
  return <div className="zn-page"><div className="zn-scroll" data-lenis-prevent>
   <header className="zn-page-head zb-head"><div>{only?<><h1><UserPlus size={20}/>Leads</h1><p>People we’re talking to who haven’t bought yet. Winning a deal makes them a customer.</p></>:<><h1><Users size={20}/>Contacts</h1><p>Everyone we know. Add them by hand, import a sheet, or let a lead form fill this in.</p></>}</div>
    <div className="zb-acts"><button type="button" className="zn-btn" disabled={busy} onClick={()=>void makeForm()}><ClipboardList size={15}/>{busy?'Creating…':'Lead form'}</button>
-    <button type="button" className="zn-btn" onClick={()=>setImp(true)}><Upload size={15}/>Import sheet</button>
+    <button type="button" className="zn-btn" onClick={()=>setImp(true)}><Upload size={15}/>Import</button>
+    <button type="button" className="zn-btn" onClick={exportCsv} disabled={!list.length}><Download size={15}/>Export</button>
     <Link className="zn-btn is-primary" href="/zarn/business/contacts/new"><Plus size={15}/>Add contact</Link></div></header>
   {err&&<p className="zb-err" role="alert">{err}</p>}
-  <section className="zn-card zb-list-card zb-pad">
-   <div className="zb-filter">{!only&&([['all','All'],['leads','Leads'],['customers','Customers']] as const).map(([k,l])=><button key={k} type="button" className={f===k?'is-on':''} onClick={()=>setF(k)}>{l} <small>{n(k)}</small></button>)}
-    <label className="zb-search"><Search size={14}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search name, email, company, tag"/></label></div>
-   {d===null?<p className="zn-note">Loading…</p>:!list.length?(q?<p className="zn-note">Nobody matches.</p>:<Empty icon={<Users size={22}/>} title="No contacts yet" body="Add someone, import a sheet from Excel or Google Sheets, or share a lead form."><div className="zb-acts"><button type="button" className="zn-btn" onClick={()=>setImp(true)}><Upload size={15}/>Import sheet</button><Link className="zn-btn is-primary" href="/zarn/business/contacts/new"><Plus size={15}/>Add contact</Link></div></Empty>):
-    <ul className="zb-rows">{list.map(c=><li key={c.id}>
-     <span className="zb-avatar" style={{background:hue(c.name)}}>{initial(c.name)}</span>
-     <Link className="zb-main zb-plain" href={`/zarn/business/contacts/${c.id}`}><b>{c.name}{c.job_title?<span className="zb-sub"> · {c.job_title}</span>:null}</b><small>{[c.company,c.email,c.phone,sourceName[c.source],ago(c.created_at)].filter(Boolean).join(' · ')}</small></Link>
-     {c.tags.length>0&&<span className="zb-tags">{c.tags.slice(0,3).map(t=><i key={t}>{t}</i>)}</span>}
-     {c.customer&&<span className="zb-badge" style={{background:c.archived_at?'#52525b':'#16a34a'}}>{c.archived_at?'Archived':'Customer'}</span>}
-     <span className="zb-row-acts">
-      {c.email&&<a className="zb-ic" href={`mailto:${c.email}`} aria-label={`Email ${c.name}`} data-tip="Email"><Mail size={15}/></a>}
-      {c.phone&&<a className="zb-ic" href={`tel:${c.phone}`} aria-label={`Call ${c.name}`} data-tip="Call"><Phone size={15}/></a>}
-      <button type="button" className="zb-ic" aria-label="Delete" data-tip="Delete" onClick={()=>void remove(c)}><Trash2 size={15}/></button>
-     </span></li>)}</ul>}
-  </section>
-  {edit&&<ContactDialog contact={edit==='new'?null:edit} companies={d?.companies??[]} onClose={()=>{setEdit(null);if(deep)router.replace('/zarn/business/contacts');}} onDone={()=>{setEdit(null);void load();}}/>}
+  <div className="zct-bar">
+   {!only&&<div className="zm-filter zct-seg" role="tablist">{([['all','All'],['leads','Leads'],['customers','Customers']] as const).map(([k,l])=><button key={k} type="button" role="tab" aria-selected={f===k} className={f===k?'is-on':''} onClick={()=>setF(k)}>{l} <small>{n(k)}</small></button>)}</div>}
+   <select className="zn-input zct-pick" value={owner} onChange={e=>setOwner(e.target.value)} aria-label="Owner"><option value="">Any owner</option><option value={me.user_id}>Mine</option><option value="none">No owner</option>{team.filter(p=>p.user_id!==me.user_id).map(p=><option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}</select>
+   <select className="zn-input zct-pick" value={prio} onChange={e=>setPrio(e.target.value)} aria-label="Priority"><option value="">Any priority</option>{priorities.filter(p=>p.key).map(p=><option key={p.key} value={p.key}>{p.label}</option>)}</select>
+   {tags.length>0&&<select className="zn-input zct-pick" value={tag} onChange={e=>setTag(e.target.value)} aria-label="Tag"><option value="">Any tag</option>{tags.map(t=><option key={t}>{t}</option>)}</select>}
+   <button type="button" className={`zn-btn zct-due${due?' is-on':''}`} aria-pressed={due} onClick={()=>setDue(v=>!v)}><BellRing size={14}/>Follow-up due</button>
+   <label className="zb-search zct-search"><Search size={14}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search name, email, company, phone, tag"/></label>
+  </div>
+  {sel.size>0&&<div className="zct-bulk" role="toolbar" aria-label="Bulk actions"><b>{sel.size} selected</b>
+   <select className="zn-input zct-pick" value="" onChange={e=>{if(e.target.value)void bulk({owner_id:e.target.value==='none'?null:e.target.value},'Owner set');}} aria-label="Set owner"><option value="">Set owner…</option><option value="none">No owner</option>{team.map(p=><option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}</select>
+   <select className="zn-input zct-pick" value="" onChange={e=>{if(e.target.value)void bulk({priority:e.target.value==='none'?'':e.target.value},'Priority set');}} aria-label="Set priority"><option value="">Set priority…</option>{priorities.filter(p=>p.key).map(p=><option key={p.key} value={p.key}>{p.label}</option>)}<option value="none">Clear</option></select>
+   <span className="zct-tagadd"><input value={bulkTag} onChange={e=>setBulkTag(e.target.value)} placeholder="Add a tag" maxLength={40} onKeyDown={e=>{if(e.key==='Enter'&&bulkTag.trim()){e.preventDefault();void bulk({add_tag:bulkTag.trim()},'Tag added');setBulkTag('');}}}/></span>
+   <button type="button" className="zn-btn" onClick={()=>setRemind(picked)}><BellRing size={14}/>Remind me</button>
+   <button type="button" className="zn-btn" onClick={()=>void bulk({customer:true},'Marked as customers')}><UserRound size={14}/>Make customer</button>
+   <button type="button" className="zn-btn zb-danger-text" onClick={()=>void removeSel()}><Trash2 size={14}/>Delete</button>
+   <button type="button" className="zn-link zb-linkbtn" onClick={()=>setSel(new Set())}>Clear</button></div>}
+  {d===null?<p className="zn-note zbc-pad">Loading…</p>:!list.length?<div className="zct-empty">{q||owner||prio||tag||due?<p className="zn-note">Nobody matches these filters.</p>:<Empty icon={<Users size={22}/>} title="No contacts yet" body="Add someone, import a sheet from Excel or Google Sheets, or share a lead form."><div className="zb-acts"><button type="button" className="zn-btn" onClick={()=>setImp(true)}><Upload size={15}/>Import</button><Link className="zn-btn is-primary" href="/zarn/business/contacts/new"><Plus size={15}/>Add contact</Link></div></Empty>}</div>:
+  <div className="zct-wrap"><table className="zct">
+   <thead><tr><th className="zct-check"><input type="checkbox" checked={allOn} onChange={()=>setSel(allOn?new Set():new Set(shown.map(c=>c.id)))} aria-label="Select all"/></th>
+    {th('name','Name','zct-namecol')}{th('company','Company')}{th('status','Status')}{th('priority','Priority')}{th('owner','Owner')}{th('last','Last activity')}{th('next','Next follow-up')}{th('deals','Open deals','zct-num')}{th('added','Added')}<th className="zct-actcol"/></tr></thead>
+   <tbody>{shown.map(c=>{const od=openDeals[c.id],late=c.next_follow_up&&c.next_follow_up<=today,p=pr(c.priority??''),st=status(c);
+    return <tr key={c.id} className={sel.has(c.id)?'is-sel':''} onClick={e=>{if((e.target as HTMLElement).closest('button,a,input,select'))return;router.push(`/zarn/business/contacts/${c.id}`);}}>
+     <td className="zct-check"><input type="checkbox" checked={sel.has(c.id)} onChange={()=>toggle(c.id)} aria-label={`Select ${c.name}`}/></td>
+     <td className="zct-namecol"><Link href={`/zarn/business/contacts/${c.id}`} className="zct-name"><span className="zb-avatar" style={{background:hue(c.name)}}>{initial(c.name)}</span><span><b>{c.name}</b><small>{c.job_title||c.email||c.phone||'No details yet'}</small></span></Link></td>
+     <td>{c.company||<span className="zct-dim">–</span>}</td>
+     <td><span className="zb-badge" style={{background:st==='Lead'?'#2563eb':st==='Customer'?'#16a34a':'#52525b'}}>{st}</span></td>
+     <td>{p&&p.key?<span className="zct-prio"><i style={{background:p.color}}/>{p.label}</span>:<span className="zct-dim">–</span>}</td>
+     <td>{c.owner_id&&people[c.owner_id]?<span className="zct-owner"><Avatar m={people[c.owner_id]} size={20}/>{people[c.owner_id].display_name.split(' ')[0]}</span>:<span className="zct-dim">–</span>}</td>
+     <td className="zct-dimtext">{c.last_activity_at?ago(c.last_activity_at):<span className="zct-dim">Never</span>}</td>
+     <td>{c.next_follow_up?<span className={`zct-fu${late?' is-late':''}`}><BellRing size={12}/>{c.next_follow_up===today?'Today':fmtDay(c.next_follow_up)}</span>:<span className="zct-dim">–</span>}</td>
+     <td className="zct-num">{od?<span title={`${od.n} open`}>{Object.keys(od.sum).length?sums(od.sum):od.n}</span>:<span className="zct-dim">–</span>}</td>
+     <td className="zct-dimtext">{fmtDay(c.created_at.slice(0,10))}</td>
+     <td className="zct-actcol"><span className="zct-acts">
+      {c.email&&<button type="button" className="zb-ic" aria-label={`Email ${c.name}`} data-tip="Email" onClick={()=>setMail(c)}><Mail size={15}/></button>}
+      <button type="button" className="zb-ic" aria-label={`Remind me about ${c.name}`} data-tip="Reminder" onClick={()=>setRemind([c])}><BellRing size={15}/></button>
+      {(c.whatsapp||c.phone)&&<a className="zb-ic" href={c.whatsapp?`https://wa.me/${c.whatsapp.replace(/[^0-9]/g,'')}`:`tel:${c.phone}`} target={c.whatsapp?'_blank':undefined} rel="noopener" aria-label={c.whatsapp?'WhatsApp':'Call'} data-tip={c.whatsapp?'WhatsApp':'Call'}>{c.whatsapp?<MessageSquare size={15}/>:<Phone size={15}/>}</a>}
+     </span></td></tr>;})}</tbody></table>
+   {list.length>limit&&<button type="button" className="zn-btn zct-more" onClick={()=>setLimit(l=>l+200)}>Show more ({list.length-limit} left)</button>}
+   <p className="zct-count">{list.length} contact{list.length===1?'':'s'}</p>
+  </div>}
   {imp&&<ImportDialog onClose={()=>setImp(false)} onDone={()=>void load()}/>}
+  {mail&&<BizEmail contactId={mail.id} name={mail.name} email={mail.email} onClose={()=>setMail(null)} onSent={()=>void load()}/>}
+  {remind&&<BizReminder contacts={remind} onClose={()=>setRemind(null)} onDone={()=>{setRemind(null);void load();}}/>}
  </div></div>;
+}
+
+// Set a follow-up for one or more people: it goes on their timeline and into someone's To-dos.
+export function BizReminder({contacts,onClose,onDone}:{contacts:{id:string;name:string;owner_id?:string|null}[];onClose:()=>void;onDone:()=>void}){
+ const {me,people}=useZarn();
+ const [base]=useState(()=>Date.now());
+ const plus=(n:number)=>new Date(base+3600_000+n*864e5).toISOString().slice(0,10);
+ const [on,setOn]=useState(()=>plus(1)),[note,setNote]=useState(''),[who,setWho]=useState(contacts.length===1&&contacts[0].owner_id?contacts[0].owner_id:me.user_id),[busy,setBusy]=useState(false),[err,setErr]=useState('');
+ const team=Object.values(people).filter(p=>p.account_type==='member'&&!p.deactivated_at).sort((a,b)=>a.display_name.localeCompare(b.display_name));
+ const quick:[string,number][]=[['Tomorrow',1],['In 3 days',3],['Next week',7],['In 2 weeks',14],['In a month',30]];
+ async function save(e:React.FormEvent){e.preventDefault();setBusy(true);setErr('');
+  try{for(const c of contacts)await bizApi({action:'activity_add',contact_id:c.id,kind:'note',body:note.trim()||'Follow up',follow_up_on:on,for_user:who});
+   window.dispatchEvent(new CustomEvent('zarn-toast',{detail:contacts.length===1?'Reminder set':`${contacts.length} reminders set`}));onDone();}
+  catch(x){setErr((x as Error).message);setBusy(false);}}
+ return <Modal title={contacts.length===1?`Remind about ${contacts[0].name}`:`Remind about ${contacts.length} people`} onClose={onClose}><form className="zn-modal-body" onSubmit={save}>
+  <div className="zn-label">When<div className="zcf-seg">{quick.map(([l,n])=><button key={l} type="button" className={on===plus(n)?'is-on':''} onClick={()=>setOn(plus(n))}>{l}</button>)}</div>
+   <input className="zn-input zcf-date" type="date" value={on} min={plus(0)} onChange={e=>setOn(e.target.value)} required/></div>
+  <label className="zn-label">What to do <small>optional</small><input className="zn-input" value={note} maxLength={400} onChange={e=>setNote(e.target.value)} placeholder="e.g. Send the revised quote" autoFocus/></label>
+  <label className="zn-label">Remind<select className="zn-input" value={who} onChange={e=>setWho(e.target.value)}>{team.map(p=><option key={p.user_id} value={p.user_id}>{p.user_id===me.user_id?'Me':p.display_name}</option>)}</select></label>
+  <p className="zn-note">It shows on their timeline and in {who===me.user_id?'your':'their'} To-dos on that day.</p>
+  {err&&<p className="zb-err" role="alert">{err}</p>}
+  <div className="zn-modal-foot"><button type="button" className="zn-btn" onClick={onClose}>Cancel</button><button type="submit" className="zn-btn is-primary" disabled={busy}>{busy?'Saving…':'Set reminder'}</button></div>
+ </form></Modal>;
 }
 
 // Companies: made automatically from the company name on a contact, or added here.

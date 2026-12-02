@@ -13,6 +13,7 @@ const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('folders')}),
  z.object({action:z.literal('list'),folderId:zid,start:z.number().int().min(1).max(100000).default(1),q:z.string().trim().max(200).default(''),unread:z.boolean().default(false)}),
  z.object({action:z.literal('read'),folderId:zid,messageId:zid}),
+ z.object({action:z.literal('search'),q:z.string().trim().min(3).max(254)}),
  z.object({action:z.literal('send'),to:addrs,cc:addrs,bcc:addrs,subject:z.string().trim().max(500),html:z.string().max(500000),
   attachments:z.array(z.object({storeName:z.string().max(300),attachmentPath:z.string().max(1000),attachmentName:z.string().max(300)})).max(20).default([]),
   links:z.array(z.object({key:z.string().regex(/^private\/zarn\/mail\/[0-9a-f-]{36}\/[\w.-]{1,200}$/i),name:z.string().max(300),size:z.number().min(0)})).max(20).default([]),
@@ -44,6 +45,10 @@ export async function POST(request:Request){
   if(b.action==='folders'){
    const f=await zoho<{folderId:string;folderName:string;folderType:string;path:string;unreadCount?:number}[]>(a,'/folders');
    return Response.json({folders:f.map(x=>({id:String(x.folderId),name:x.folderName,type:x.folderType,path:x.path,unread:x.unreadCount??0}))});
+  }
+  if(b.action==='search'){
+   const msgs=await zoho<Msg[]>(a,`/messages/search?${new URLSearchParams({searchKey:`entire:${b.q}`,limit:'30',includeto:'true'})}`).catch(()=>[] as Msg[]);
+   return Response.json({messages:(msgs??[]).map(m=>({id:String(m.messageId),folderId:String(m.folderId),subject:unesc(m.subject),summary:unesc(m.summary),from:unesc(m.sender||m.fromAddress),fromAddress:unesc(m.fromAddress),to:unesc(m.toAddress),at:Number(m.receivedTime)||0}))});
   }
   if(b.action==='list'){
    const qs=new URLSearchParams({start:String(b.start),limit:'50',includeto:'true'});

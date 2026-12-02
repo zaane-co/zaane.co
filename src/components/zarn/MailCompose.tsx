@@ -33,7 +33,7 @@ function Recipients({label,list,setList,extra,auto}:{label:string;list:string[];
  </div>;
 }
 
-export default function MailCompose({init,from,signature,onClose,onSent}:{init:ComposeInit;from:string;signature:string;onClose:()=>void;onSent:(draft:boolean)=>void}){
+export default function MailCompose({init,from,signature,onClose,onSent}:{init:ComposeInit;from:string;signature:string;onClose:()=>void;onSent:(draft:boolean,sent?:{subject:string;to:string[];text:string})=>void}){
  const confirm=useConfirm();
  const [to,setTo]=useState(init.to),[cc,setCc]=useState(init.cc),[bcc,setBcc]=useState<string[]>([]),[showCc,setShowCc]=useState(init.cc.length>0),[showBcc,setShowBcc]=useState(false);
  const [subject,setSubject]=useState(init.subject),[atts,setAtts]=useState<Att[]>(()=>init.reply?.mode==='forward'?(init.files??[]).map(f=>({id:`fwd-${f.id}`,name:f.name,size:f.size,pct:100,state:'done' as const,fwd:f.id})):[]),[busy,setBusy]=useState(false),[err,setErr]=useState('');
@@ -89,7 +89,7 @@ export default function MailCompose({init,from,signature,onClose,onSent}:{init:C
   try{
    const r=await fetch('/api/zarn/mail',{method:'POST',headers:{'Content-Type':'application/json'},body:payload(false)});
    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error??'Could not send. Try again.');
-   window.dispatchEvent(new CustomEvent('zarn-toast',{detail:'Email sent'}));onSent(false);
+   window.dispatchEvent(new CustomEvent('zarn-toast',{detail:'Email sent'}));onSent(false,{subject,to:[...to,...cc],text:(ed.current?.innerText??'').trim()});
   }catch(e){setErr((e as Error).message);setBusy(false);}
  }
 
