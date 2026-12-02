@@ -103,13 +103,13 @@ export function BizContacts({only}:{only?:'leads'}={}){
     return <tr key={c.id} className={sel.has(c.id)?'is-sel':''} onClick={e=>{if((e.target as HTMLElement).closest('button,a,input,select'))return;router.push(`/zarn/business/contacts/${c.id}`);}}>
      <td className="zct-check"><input type="checkbox" checked={sel.has(c.id)} onChange={()=>toggle(c.id)} aria-label={`Select ${c.name}`}/></td>
      <td className="zct-namecol"><Link href={`/zarn/business/contacts/${c.id}`} className="zct-name"><span className="zb-avatar" style={{background:hue(c.name)}}>{initial(c.name)}</span><span><b>{c.name}</b><small>{c.job_title||c.email||c.phone||'No details yet'}</small></span></Link></td>
-     <td>{c.company||<span className="zct-dim">–</span>}</td>
+     <td>{c.company||null}</td>
      <td><span className="zb-badge" style={{background:st==='Lead'?'#2563eb':st==='Customer'?'#16a34a':'#52525b'}}>{st}</span></td>
-     <td>{p&&p.key?<span className="zct-prio"><i style={{background:p.color}}/>{p.label}</span>:<span className="zct-dim">–</span>}</td>
-     <td>{c.owner_id&&people[c.owner_id]?<span className="zct-owner"><Avatar m={people[c.owner_id]} size={20}/>{people[c.owner_id].display_name.split(' ')[0]}</span>:<span className="zct-dim">–</span>}</td>
-     <td className="zct-dimtext">{c.last_activity_at?ago(c.last_activity_at):<span className="zct-dim">Never</span>}</td>
-     <td>{c.next_follow_up?<span className={`zct-fu${late?' is-late':''}`}><BellRing size={12}/>{c.next_follow_up===today?'Today':fmtDay(c.next_follow_up)}</span>:<span className="zct-dim">–</span>}</td>
-     <td className="zct-num">{od?<span title={`${od.n} open`}>{Object.keys(od.sum).length?sums(od.sum):od.n}</span>:<span className="zct-dim">–</span>}</td>
+     <td>{p&&p.key?<span className="zct-prio"><i style={{background:p.color}}/>{p.label}</span>:null}</td>
+     <td>{c.owner_id&&people[c.owner_id]?<span className="zct-owner"><Avatar m={people[c.owner_id]} size={20}/>{people[c.owner_id].display_name.split(' ')[0]}</span>:null}</td>
+     <td className="zct-dimtext">{c.last_activity_at?ago(c.last_activity_at):null}</td>
+     <td>{c.next_follow_up?<span className={`zct-fu${late?' is-late':''}`}><BellRing size={12}/>{c.next_follow_up===today?'Today':fmtDay(c.next_follow_up)}</span>:null}</td>
+     <td className="zct-num">{od?<span title={`${od.n} open`}>{Object.keys(od.sum).length?sums(od.sum):od.n}</span>:null}</td>
      <td className="zct-dimtext">{fmtDay(c.created_at.slice(0,10))}</td>
      <td className="zct-actcol"><span className="zct-acts">
       {c.email&&<button type="button" className="zb-ic" aria-label={`Email ${c.name}`} data-tip="Email" onClick={()=>setMail(c)}><Mail size={15}/></button>}

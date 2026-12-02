@@ -187,17 +187,11 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
       {section('dms','Direct messages',<>{dms.map(c=><ChannelRow key={c.id} c={c}/>)}{newPeople.map(p=><button key={p.user_id} type="button" className="zn-nav-item" onClick={()=>void z.openDm([p.user_id])}><Avatar m={p} size={20} online={z.online.has(p.user_id)}/><span>{p.display_name}</span></button>)}{staffAdmin&&<button type="button" className="zn-nav-item is-muted" onClick={()=>setDialog('invite')}><UserPlus size={15}/><span>Invite people</span></button>}</>,()=>setDialog('dm'))}
      </>}
      {area==='business'&&<>
-      {section('bizleads','Leads',<>
+      {section('bizleads','Sales',<>
        {link('/zarn/business/contacts',<Users size={15}/>,'Contacts')}
-       <div className="zn-nav-sub">
-        {link('/zarn/business/contacts',<Users size={14}/>,'All contacts')}
-        {link('/zarn/business/leads',<UserPlus size={14}/>,'Leads')}
-       </div>
+       <div className="zn-nav-sub">{link('/zarn/business/leads',<UserPlus size={14}/>,'Leads')}</div>
        {link('/zarn/business/customers',<UserRound size={15}/>,'Customers')}
-       <div className="zn-nav-sub">
-        {link('/zarn/business/customers',<UserRound size={14}/>,'Active')}
-        {link('/zarn/business/customers/archived',<Archive size={14}/>,'Archived')}
-       </div>
+       <div className="zn-nav-sub">{link('/zarn/business/customers/archived',<Archive size={14}/>,'Archived')}</div>
        {link('/zarn/business/companies',<Building2 size={15}/>,'Companies')}
        {link('/zarn/business/deals',<KanbanSquare size={15}/>,'Deals')}
       </>)}
