@@ -27,7 +27,7 @@ export default function NoteWindow(){
  const [pip,setPip]=useState<{root:HTMLElement}|null>(null);
  const idRef=useRef<string|null>(null),latest=useRef(''),lastSaved=useRef(''),timer=useRef<ReturnType<typeof setTimeout>|null>(null),run=useRef<Promise<void>|null>(null);
  const draft=useRef<{vis:NoteVisibility;attach:NoteScope|null}>({vis:'private',attach:null});
- const winRef=useRef<HTMLElement>(null),titleRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLTextAreaElement>(null),drag=useRef<{x:number;y:number;w:number;h:number}|null>(null);
+ const winRef=useRef<HTMLElement>(null),titleRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLTextAreaElement>(null),drag=useRef<{x:number;y:number;w:number;h:number;dir:string}|null>(null);
 
 
  const target:NoteScope|null=note?scopeOf(note):dAttach;
@@ -163,8 +163,8 @@ export default function NoteWindow(){
  }
 
  // Drag the top-left corner to resize.
- const down=(e:React.PointerEvent)=>{e.preventDefault();(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);drag.current={x:e.clientX,y:e.clientY,w:size.w,h:size.h};};
- const move=(e:React.PointerEvent)=>{const d=drag.current;if(!d)return;setSize({w:Math.round(Math.min(Math.max(d.w+d.x-e.clientX,320),window.innerWidth-24)),h:Math.round(Math.min(Math.max(d.h+d.y-e.clientY,260),window.innerHeight-24))});};
+ const down=(dir:'l'|'t'|'tl')=>(e:React.PointerEvent)=>{e.preventDefault();(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);drag.current={x:e.clientX,y:e.clientY,w:size.w,h:size.h,dir};};
+ const move=(e:React.PointerEvent)=>{const d=drag.current;if(!d)return;setSize({w:d.dir.includes('l')?Math.round(Math.min(Math.max(d.w+d.x-e.clientX,320),window.innerWidth-24)):d.w,h:d.dir.includes('t')?Math.round(Math.min(Math.max(d.h+d.y-e.clientY,260),window.innerHeight-24)):d.h});};
  const up=()=>{if(drag.current){drag.current=null;try{localStorage.setItem(SIZE_KEY,JSON.stringify(size));}catch{}}};
 
  if(!open)return null;
@@ -172,7 +172,7 @@ export default function NoteWindow(){
  const statusText=status==='saving'?'Saving…':status==='saved'?'Saved':status==='error'?'Could not save. Keep typing to retry.':'';
  const options=[{value:'private',label:'Only me',hint:'Just you'},{value:'team',label:'Everyone on the team',hint:'All team members'},...(target?[{value:'attached',label:audienceName[target.kind],hint:`Whoever can see “${nameOf(target)}”`}]:[])];
  const card=<section ref={winRef} className={`zno-win is-${pip?'pip':mode}`} style={{'--w':`${size.w}px`,'--h':`${size.h}px`} as React.CSSProperties} role="dialog" aria-label="Note">
-  {mode==='float'&&!pip&&<div className="zno-resize" aria-hidden onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}/>}
+  {mode==='float'&&!pip&&(['l','t','tl'] as const).map(d=><div key={d} className={`zno-resize is-${d}`} title="Drag to resize" aria-hidden onPointerDown={down(d)} onPointerMove={move} onPointerUp={up} onPointerCancel={up}/>)}
   <header className="zno-win-bar">
    <button type="button" className="zno-win-name" onClick={()=>mode==='min'&&setMode('float')} aria-label={mode==='min'?'Open note':'Note'}>{mode==='min'?(title.trim()||'New note'):'Note'}</button>
    <span className={`zno-state${status==='error'?' is-error':''}`} role="status">{statusText}</span>
