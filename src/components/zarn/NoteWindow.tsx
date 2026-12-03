@@ -107,7 +107,7 @@ export default function NoteWindow(){
   draft.current={vis:'private',attach:d.attach??null};
   setSize(readSize());setSiblings(d.siblings??[]);setNote(n);setText(latest.current);setStatus('idle');setDVis('private');setDAttach(d.attach??null);setOpen(true);setMode(m=>m==='min'?'float':m);
   setTimeout(()=>{
-   if(initial||(n&&n.user_id===me.user_id)){const b=bodyRef.current;if(b){b.focus();b.setSelectionRange(b.value.length,b.value.length);}}
+   if(!n||n.user_id===me.user_id){const b=bodyRef.current;if(b){b.focus();b.setSelectionRange(b.value.length,b.value.length);}}
    else titleRef.current?.focus();
   },60);
   if(!n&&initial)void flush();
