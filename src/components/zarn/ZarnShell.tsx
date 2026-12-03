@@ -25,6 +25,7 @@ import InstallPrompt from './InstallPrompt';
 import CareAlerts from './CareAlerts';
 import {inAppBrowser} from './ZarnPwa';
 import ConfirmProvider from './ConfirmProvider';
+import NoteWindow from './NoteWindow';
 import {usePushState} from '@/lib/zarn-push-client';
 import CallProvider from './CallProvider';
 import {ChannelRow,ShellCtx,useNav,type Dialog} from './nav';
@@ -301,6 +302,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
    <p className="zn-note">ZARN then opens full-screen from your home screen like any other app. “Add to Home screen” on its own only saves a shortcut that opens in the browser.</p>
   </div></div>}
  </div>
+ {me.account_type!=='guest'&&<NoteWindow/>}
  </ShellCtx.Provider></CallProvider></ConfirmProvider>;
 }
 
