@@ -3971,3 +3971,29 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zno-win.is-float .zno-win-bar,.zno-win.is-min .zno-win-bar{cursor:grab;touch-action:none}
 .zno-win-bar:active{cursor:grabbing}
 @media (max-width:760px){.zno-win{translate:none}}
+/* Notes board, bento look: big soft cards of different heights, bold title, short preview, the date on its own line at the bottom. */
+.zno-board{column-width:240px;column-gap:14px}
+.zno-board>*{margin-bottom:14px}
+.zno-tile{gap:10px;padding:18px 20px;border-radius:24px;background:var(--z-panel-2);border:1px solid transparent}
+.zno-tile:hover{border-color:var(--z-border)}
+.zno-tile.is-pinned{background:var(--z-pin)}
+.zno-tile.is-filed{border-left:1px solid transparent;box-shadow:inset 4px 0 0 var(--note-accent,var(--z-border))}
+.zno-tile.is-loose{border-left:1px solid transparent}
+.zno-tile-open{gap:10px}
+.zno-tile-title{font-size:17px;font-weight:650;line-height:1.3}
+.zno-tile-text{font-size:14px;line-height:1.6;-webkit-line-clamp:4}
+.zno-tile-text.is-empty{color:var(--z-faint)}
+.zno-tile footer{gap:6px 8px;margin-top:4px}
+.zno-tile-meta{flex-basis:100%;margin-left:0;font-size:12.5px;color:var(--z-muted)}
+.zno-new{border-radius:24px}
+.zno-fab{display:none}
+@media (max-width:760px){
+ .zno-board{column-count:2;column-width:auto;column-gap:12px}
+ .zno-board>*{margin-bottom:12px}
+ .zno-tile{padding:16px 16px;border-radius:22px}
+ .zno-tile-title{font-size:16px}
+ .zno-new{display:none}
+ .zno-fab{display:grid;place-items:center;position:fixed;right:20px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:30;width:58px;height:58px;border-radius:50%;background:var(--z-accent,#e8a90c);color:#fff;box-shadow:0 8px 22px rgba(0,0,0,.35)}
+}
+.zno.is-compact .zno-board{column-count:1;column-width:auto}
+.zno.is-compact .zno-fab{display:none}

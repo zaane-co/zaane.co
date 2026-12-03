@@ -84,7 +84,7 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
   return <article key={n.id} style={edge} className={`zno-tile${n.pinned?' is-pinned':''}${!scope?(at?' is-filed':' is-loose'):''}`}>
    <button type="button" className="zno-tile-open" onClick={()=>openNoteWindow({note:n})}>
     <b className="zno-tile-title">{title.trim()||'Untitled'}</b>
-    {body.trim()&&<span className="zno-tile-text">{body.trim()}</span>}
+    <span className={`zno-tile-text${body.trim()?"":" is-empty"}`}>{body.trim()||"No text"}</span>
    </button>
    <footer>
     <span className="zno-vis" title={visTip(n.visibility,at)} aria-label={visTip(n.visibility,at)} role="img">{visIcon(n.visibility)}</span>
@@ -110,6 +110,7 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
   {!loaded?<p className="zn-loading">Loading notes…</p>
    :<div className="zno-board">
     <button type="button" className="zno-new" onClick={newNote}><Plus size={18}/><span>New note</span><small>or press N, or paste</small></button>
+    <button type="button" className="zno-fab" aria-label="New note" onClick={newNote}><Plus size={26}/></button>
     {shown.map(tile)}
    </div>}
   {loaded&&!shown.length&&<p className="zn-empty-line">{notes.length?'No notes match.':scope?`No notes on this ${kindNoun[scope.kind]} yet.`:'No notes yet. Tap “New note” and start writing.'}</p>}
