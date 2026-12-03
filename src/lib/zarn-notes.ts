@@ -40,8 +40,10 @@ export const sortNotes=(list:Note[])=>[...list].sort((a,b)=>Number(b.pinned)-Num
 export function parseCheck(line:string){const m=/^- \[( |x|X)\] ?(.*)$/.exec(line);return m?{done:m[1]!==' ',text:m[2]??''}:null;}
 export const hasCheck=(body:string)=>body.split('\n').some(l=>parseCheck(l));
 export function checkProgress(body:string){let done=0,total=0;for(const l of body.split('\n')){const c=parseCheck(l);if(c){total++;if(c.done)done++;}}return {done,total};}
+// A recording or file sits in the text as a line like [[voice:<id>]] or [[file:<id>]] (see zarn-note-blocks); cards and tasks leave those lines out.
+export const stripMarkers=(body:string)=>body.split('\n').filter(l=>!/^\[\[(voice|file):[0-9a-f-]{36}\]\]$/.test(l.trim())).join('\n');
 // How a note's text reads on a card: tick boxes as ☐ and ☑.
-export const previewText=(body:string)=>body.trim().split('\n').map(l=>{const c=parseCheck(l);return c?`${c.done?'☑':'☐'} ${c.text}`:l;}).join('\n');
+export const previewText=(body:string)=>stripMarkers(body).trim().split('\n').map(l=>{const c=parseCheck(l);return c?`${c.done?'☑':'☐'} ${c.text}`:l;}).join('\n');
 
 // Voice notes: recordings attached to a note, kept in a private storage bucket and played through signed links.
 export const AUDIO_BUCKET='zarn-note-audio';

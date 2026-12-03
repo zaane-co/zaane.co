@@ -95,7 +95,7 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
   return <article key={n.id} style={edge} className={`zno-tile${n.pinned?' is-pinned':''}${!scope?(at?' is-filed':' is-loose'):''}`}>
    <button type="button" className="zno-tile-open" onClick={()=>openNoteWindow({note:n,siblings:shown})}>
     <b className="zno-tile-title">{title.trim()||'Untitled'}</b>
-    <span className={`zno-tile-text${body.trim()?"":" is-empty"}`}>{body.trim()?previewText(body):"No text"}</span>
+    {(()=>{const pv=previewText(body);return <span className={`zno-tile-text${pv?"":" is-empty"}`}>{pv||"No text"}</span>;})()}
    </button>
    <footer>
     <span className="zno-vis" title={visTip(n.visibility,at)} aria-label={visTip(n.visibility,at)} role="img">{visIcon(n.visibility)}</span>

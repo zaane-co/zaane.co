@@ -6,7 +6,7 @@ import Dropdown from '@/components/ui/Dropdown';
 import {Modal} from './Dialogs';
 import AssigneePicker from './AssigneePicker';
 import {useZarn} from './ZarnProvider';
-import {splitNote,type Note} from '@/lib/zarn-notes';
+import {splitNote,stripMarkers,type Note} from '@/lib/zarn-notes';
 
 type Priority='low'|'medium'|'high';
 const priorities:{key:Priority;label:string}[]=[{key:'low',label:'Low'},{key:'medium',label:'Medium'},{key:'high',label:'High'}];
@@ -15,7 +15,7 @@ const priorities:{key:Priority;label:string}[]=[{key:'low',label:'Low'},{key:'me
 // A note attached to a project or client starts in that project or client. The note itself stays as it was.
 export default function NoteToTask({note,onClose}:{note:Note;onClose:()=>void}){
  const {db,me,members,projects,taskStatuses,refreshDue}=useZarn();
- const {title,body}=splitNote(note.body),lines=note.body.split('\n').map(l=>l.trim()).filter(Boolean);
+ const clean=stripMarkers(note.body),{title,body}=splitNote(clean),lines=clean.split('\n').map(l=>l.trim()).filter(Boolean);
  const first=(title.trim()||lines[0]||'Task from a note'),rest=title.trim()?body.trim():lines.slice(1).join('\n');
  const [name,setName]=useState(first.length>120?`${first.slice(0,117)}…`:first),[description,setDescription]=useState(rest.slice(0,4000));
  const [status,setStatus]=useState('todo'),[priority,setPriority]=useState<Priority>('medium'),[due,setDue]=useState('');
