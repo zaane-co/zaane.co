@@ -29,5 +29,9 @@ const LAST_PROJECT='zarn-notes-last-project';
 export function rememberProject(id:string){try{localStorage.setItem(LAST_PROJECT,id);}catch{}}
 export function lastProject():string|null{try{return localStorage.getItem(LAST_PROJECT);}catch{return null;}}
 
+// A note is one piece of text: its first line is the title and the rest is the body, so no extra column is needed.
+export function splitNote(text:string){const i=text.indexOf('\n');return i<0?{title:text,body:''}:{title:text.slice(0,i),body:text.slice(i+1)};}
+export const joinNote=(title:string,body:string)=>body?`${title}\n${body}`:title;
+
 // Pinned notes first, then newest first.
 export const sortNotes=(list:Note[])=>[...list].sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.created_at.localeCompare(a.created_at));
