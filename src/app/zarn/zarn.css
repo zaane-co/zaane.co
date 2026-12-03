@@ -4068,3 +4068,4 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zno-dropline{position:absolute;left:0;right:0;height:3px;margin-top:-1px;border-radius:2px;background:var(--z-accent,#2563eb);pointer-events:none;z-index:1}
 .zno-loose-atts{display:flex;flex-direction:column}
 @media (hover:none){.zno-att-ctl{opacity:1}}
+.zno-slot .zno-write.is-hidden,.zno-win .zno-slot .zno-write.is-hidden{display:none}
