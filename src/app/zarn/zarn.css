@@ -3914,7 +3914,6 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zno-edit{display:flex;flex-direction:column;gap:8px}
 .zno-edit-bar{display:flex;justify-content:flex-end;gap:8px}
 .zno-card footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.zno-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;background:var(--z-panel-2);border:1px solid var(--z-border);font-size:11.5px;color:var(--z-muted)}
 .zno-loose{font-size:12px;color:var(--z-faint)}
 .zno-seg{display:flex;gap:6px}
 .zno-seg button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--z-border);font-size:13px;color:var(--z-muted)}
@@ -3927,3 +3926,19 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zno.is-compact .zno-card{padding:10px 12px}
 .zno-task{margin-top:6px}
 @media (max-width:760px){.zno-page{padding:12px 16px 24px}.zno-save{width:100%;margin-left:0;justify-content:center}}
+
+/* Notes, round two: a one-line composer that opens on use, a colour edge for where a note belongs, an icon for who sees it. */
+.zno-compose{transition:border-color .15s}
+.zno-compose:not(.is-open){padding:10px 14px;cursor:text}
+.zno-compose:not(.is-open) .zno-text{height:24px;min-height:0;resize:none;overflow:hidden}
+.zno-compose:not(.is-open) .zno-compose-bar{display:none}
+.zno-card.is-filed{border-left:3px solid var(--note-accent,var(--z-border))}
+.zno-card.is-loose{border-left:3px dashed var(--z-muted)}
+.zno-vis{display:inline-flex;align-items:center;color:var(--z-muted);cursor:default}
+.zno-file,.zno-suggest{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:999px;font-size:12px}
+.zno-file{border:1px dashed var(--z-border);color:var(--z-faint)}
+.zno-file:hover{background:var(--z-hover);color:var(--z-fg)}
+.zno-suggest{border:1px solid var(--z-border);background:var(--z-panel-2);color:var(--z-fg);min-width:0}
+.zno-suggest:hover{background:var(--z-hover)}
+.zno-suggest b{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+@media (prefers-reduced-motion:reduce){.zno-compose{transition:none}}

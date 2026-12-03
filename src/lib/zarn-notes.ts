@@ -20,5 +20,14 @@ export function scopeOf(n:Pick<Note,'project_id'|'lead_id'|'task_id'>):NoteScope
  if(n.task_id)return {kind:'task',id:n.task_id};
  return null;
 }
+// A steady colour for things that have none of their own (clients, tasks outside a project): the same id always gets the same one.
+// These match the colours people can pick for a project.
+const ACCENTS=['#c40a3a','#2563eb','#16a34a','#7c3aed','#ea580c','#0891b2','#db2777','#52525b'];
+export function accentFor(id:string){let h=0;for(let i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))>>>0;return ACCENTS[h%ACCENTS.length]!;}
+// The project you opened last, kept in this browser, so a loose note can be filed there in one tap.
+const LAST_PROJECT='zarn-notes-last-project';
+export function rememberProject(id:string){try{localStorage.setItem(LAST_PROJECT,id);}catch{}}
+export function lastProject():string|null{try{return localStorage.getItem(LAST_PROJECT);}catch{return null;}}
+
 // Pinned notes first, then newest first.
 export const sortNotes=(list:Note[])=>[...list].sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.created_at.localeCompare(a.created_at));
