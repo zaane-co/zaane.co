@@ -301,8 +301,8 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
    {installMode!=='ios'&&inAppBrowser()&&<button type="button" className="zn-btn is-primary" onClick={()=>{void navigator.clipboard.writeText('https://zaane.co/zarn');}}>Copy link</button>}
    <p className="zn-note">ZARN then opens full-screen from your home screen like any other app. “Add to Home screen” on its own only saves a shortcut that opens in the browser.</p>
   </div></div>}
- </div>
  {me.account_type!=='guest'&&<NoteWindow/>}
+ </div>
  </ShellCtx.Provider></CallProvider></ConfirmProvider>;
 }
 
