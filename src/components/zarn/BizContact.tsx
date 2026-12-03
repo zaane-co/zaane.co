@@ -1,4 +1,5 @@
 'use client';
+import {Linkify} from './SmartLink';
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
 import {ArrowLeft,Building2,CalendarDays,FileText,Globe,Link2,Mail,MapPin,MessageSquare,Pencil,Phone,Plus,StickyNote,Tag,Trash2,Users,Video,BellRing,Trophy,UserPlus,Briefcase,Cake,Sparkles,UserRound} from 'lucide-react';
@@ -79,7 +80,7 @@ export default function BizContact({id}:{id:string}){
      <AddActivity contactId={c.id} deals={d.deals} onDone={()=>void load()}/>
      <ol className="zbc-tl">{timeline.map(t=>t.a?<li key={t.id}><span className={`zbc-tl-ic is-${t.a.kind}`}>{kindIcon[t.a.kind]}</span>
       <div><p className="zbc-tl-meta"><b>{activityKinds.find(k=>k.key===t.a!.kind)?.label}</b>{t.a.by?` by ${t.a.by}`:''} · {stamp(t.a.happened_at)}{t.a.deal_id?` · ${d.deals.find(x=>x.id===t.a!.deal_id)?.title??''}`:''}</p>
-       <p className="zbc-tl-body">{t.a.body}</p>
+       <p className="zbc-tl-body"><Linkify text={t.a.body}/></p>
        {t.a.follow_up_on&&<span className={`zbc-fu${t.a.follow_up_on<today?' is-late':''}`}><BellRing size={12}/>Follow up {fmtDay(t.a.follow_up_on)}</span>}</div>
       <button type="button" className="zb-ic" aria-label="Delete" data-tip="Delete" onClick={()=>void removeAct(t.a!)}><Trash2 size={14}/></button></li>
       :<li key={t.id} className="is-auto"><span className="zbc-tl-ic">{'icon' in t?t.icon:null}</span><div><p className="zbc-tl-meta">{'text' in t?t.text:''} · {stamp(t.at)}</p></div></li>)}</ol>

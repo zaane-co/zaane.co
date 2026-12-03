@@ -1,4 +1,5 @@
 'use client';
+import {openRichLink} from './SmartLink';
 import {useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {useEditor,EditorContent} from '@tiptap/react';
@@ -28,7 +29,7 @@ export default function ClientBrief({lead,canEdit}:{lead:L;canEdit:boolean}){
  const editor=useEditor({
   immediatelyRender:false,shouldRerenderOnTransaction:true,content:html,editable:editing,
   extensions:[StarterKit.configure({link:false,underline:false}),Underline,Image,LinkExt.configure({openOnClick:false}),Placeholder.configure({placeholder:'Describe the project: goals, scope, deliverables, deadlines, links to designs or documents…'})],
-  editorProps:{attributes:{class:'zd-prose zcb-prose','aria-label':'Project brief'},...tools.handlers},
+  editorProps:{attributes:{class:'zd-prose zcb-prose','aria-label':'Project brief'},...tools.handlers,handleClick:(_v:unknown,_p:number,e:MouseEvent)=>openRichLink(e,true)},
   onCreate:({editor:e})=>{editorRef.current=e;},
  },[editing]);
  async function save(){
@@ -49,12 +50,12 @@ export default function ClientBrief({lead,canEdit}:{lead:L;canEdit:boolean}){
   <div className="zp-brief-actions"><button type="button" className="zn-btn" disabled={busy} onClick={()=>setEditing(false)}>Cancel</button><button type="button" className="zn-btn is-primary" disabled={busy} onClick={()=>void save()}>{busy?<><Loader2 size={14} className="zn-spin"/>Saving…</>:<><Check size={14}/>Save brief</>}</button></div>
  </div>;
  return <div className="zcb">
-  {html?<div className="zcb-clamp zd-prose" onClick={pics.onClick} dangerouslySetInnerHTML={{__html:html}}/>:<p className="zn-empty-line">No brief yet. Add the goals, scope and links to get everyone on the same page.</p>}
+  {html?<div className="zcb-clamp zd-prose" onClick={e=>{if(!openRichLink(e,false))pics.onClick(e);}} dangerouslySetInnerHTML={{__html:html}}/>:<p className="zn-empty-line">No brief yet. Add the goals, scope and links to get everyone on the same page.</p>}
   <div className="zcb-actions">
    {html&&<button type="button" className="zn-btn is-primary" onClick={()=>setPreviewing(true)}><Eye size={14}/>Preview</button>}
    {canEdit&&<button type="button" className="zn-btn" onClick={()=>setEditing(true)}><PenLine size={14}/>{html?'Edit':'Write brief'}</button>}
   </div>
   {pics.node}
-  {previewing&&<Modal title="Project brief" wide onClose={()=>setPreviewing(false)}><div className="zcb-read zd-prose" onClick={pics.onClick} dangerouslySetInnerHTML={{__html:html}}/><div className="zn-modal-foot">{canEdit&&<button type="button" className="zn-btn" onClick={()=>{setPreviewing(false);setEditing(true);}}><PenLine size={14}/>Edit</button>}<button type="button" className="zn-btn is-primary" onClick={()=>setPreviewing(false)}>Close</button></div></Modal>}
+  {previewing&&<Modal title="Project brief" wide onClose={()=>setPreviewing(false)}><div className="zcb-read zd-prose" onClick={e=>{if(!openRichLink(e,false))pics.onClick(e);}} dangerouslySetInnerHTML={{__html:html}}/><div className="zn-modal-foot">{canEdit&&<button type="button" className="zn-btn" onClick={()=>{setPreviewing(false);setEditing(true);}}><PenLine size={14}/>Edit</button>}<button type="button" className="zn-btn is-primary" onClick={()=>setPreviewing(false)}>Close</button></div></Modal>}
  </div>;
 }

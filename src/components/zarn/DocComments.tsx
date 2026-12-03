@@ -1,4 +1,5 @@
 'use client';
+import {Linkify} from './SmartLink';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Mark,mergeAttributes,type Editor} from '@tiptap/core';
 import {Check,Highlighter,MessageSquarePlus,MoreVertical,Trash2,X} from 'lucide-react';
@@ -84,7 +85,7 @@ export function CommentsPanel({ed,docId,role,draft,active,onActive,onDraftDone,o
      <div className="zg-cmt-head"><Avatar m={people[c.user_id]} size={26}/><span><b>{people[c.user_id]?.display_name??'Former member'}</b><small>{when(c.created_at)}</small></span>
       {i===0&&!t.done&&canResolve&&<button type="button" className="zg-cmt-ic" aria-label="Resolve" data-tip="Resolve" onClick={e=>{e.stopPropagation();void resolve(t.id);}}><Check size={16}/></button>}
       {(c.user_id===me.user_id||role==='owner')&&<ItemMenu onDelete={()=>void remove(c,i===0)} label={i===0?'Delete thread':'Delete'}/>}</div>
-     <p>{c.body}</p></div>)}
+     <p><Linkify text={c.body}/></p></div>)}
     {t.done?<small className="zg-cmts-gone">Resolved</small>:active===t.id&&<Composer placeholder="Reply" onSend={b=>post(t.id,b).then(()=>{})}/>}
    </div>)}
   </div>

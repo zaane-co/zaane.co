@@ -1,4 +1,5 @@
 'use client';
+import {openRichLink} from './SmartLink';
 /* eslint-disable react-hooks/refs -- menu and toolbar actions read the editor and file-picker refs only when clicked, never while rendering */
 import {useCallback,useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
@@ -115,7 +116,7 @@ function Editing({doc,role,meId,sync}:{doc:Doc;role:Role;meId:string;sync:DocSyn
   immediatelyRender:false,shouldRerenderOnTransaction:true,editable:canEdit,...(sync?{}:{content:doc.content}),
   extensions:[StarterKit.configure({link:false,underline:false,...(sync?{undoRedo:false}:{})}),...(sync?[Collaboration.configure({document:sync.ydoc,field:'default'})]:[]),Underline,Image,LinkExt.configure({openOnClick:false}),Placeholder.configure({placeholder:canEdit?'Start typing…':''}),
    TextStyleKit,TextAlign.configure({types:['heading','paragraph']}),TaskList,TaskItem.configure({nested:true}),TableKit.configure({table:{resizable:true}}),DocAttrs,CommentMark],
-  editorProps:{attributes:{class:'zd-prose zg-prose','aria-label':'Document'},...tools.handlers,
+  editorProps:{attributes:{class:'zd-prose zg-prose','aria-label':'Document'},...tools.handlers,handleClick:(_v:unknown,_p:number,e:MouseEvent)=>openRichLink(e,canEdit),
    handlePaste:(v:unknown,e:ClipboardEvent)=>{if(tools.handlers.handlePaste(v,e))return true;
     const html=e.clipboardData?.getData('text/html')??'';if(/<(table|ul|ol)\b/i.test(html))return false;
     const built=plainToHtml(e.clipboardData?.getData('text/plain')??'');if(!built||!editorRef.current)return false;

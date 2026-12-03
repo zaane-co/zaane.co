@@ -4068,3 +4068,15 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zno-dropline{position:absolute;left:0;right:0;height:3px;margin-top:-1px;border-radius:2px;background:var(--z-accent,#2563eb);pointer-events:none;z-index:1}
 .zno-loose-atts{display:flex;flex-direction:column}
 @media (hover:none){.zno-att-ctl{opacity:1}}
+
+/* Links: open in a new tab; a card appears when you hover one. */
+.zn-autolink{color:#38bdf8;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.zn-hover-card{position:fixed;z-index:1100;width:340px;max-width:calc(100vw - 24px);display:flex;flex-direction:column;gap:4px;padding:0 0 12px;border-radius:14px;background:var(--z-panel);color:var(--z-fg);border:1px solid var(--z-border);box-shadow:0 14px 40px rgba(0,0,0,.28);overflow:hidden;text-decoration:none;font-size:13px;line-height:1.4;animation:znhc .12s ease-out}
+.zn-hover-card img{width:100%;aspect-ratio:1.91/1;object-fit:cover;display:block;background:var(--z-panel-2)}
+.zn-hover-card>*:not(img){padding:0 14px}.zn-hover-card>span:first-child,.zn-hover-card>img+span{padding-top:10px}
+.zn-hover-card>span:first-child{padding-top:11px}
+.zn-hover-site{display:flex;align-items:center;gap:4px;color:var(--z-muted);font-size:11.5px;text-transform:lowercase}
+.zn-hover-card b{font-size:13.5px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.zn-hover-card em{font-style:normal;color:var(--z-muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+@keyframes znhc{from{opacity:0;transform:translateY(2px)}}
+@media (hover:none){.zn-hover-card{display:none}}

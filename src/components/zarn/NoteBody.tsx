@@ -1,4 +1,5 @@
 'use client';
+import {Linkify,hasUrl} from './SmartLink';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {ArrowDown,ArrowUp,ExternalLink,FileText,GripVertical,Mic,Trash2} from 'lucide-react';
 import {fmtDuration,fmtSize,isImage,parseCheck,hasCheck} from '@/lib/zarn-notes';
@@ -40,10 +41,10 @@ function Slot({value,readOnly,placeholder,preview,last,empty,setRef,onChange,onT
  const target=()=>preview?rd.current:ta.current;
  return <div ref={box} className={`zno-slot${last?' is-last':''}${empty?' is-empty':''}`} onDragOver={e=>onOver(e,target())} onDrop={e=>onDrop(e,target())}
   onClick={e=>{if(e.target===box.current&&!readOnly)ta.current?.focus();}}>
-  {preview&&<div ref={rd} className="zno-render" onClick={onOpen} aria-label="Note">
+  {preview&&<div ref={rd} className="zno-render" onClick={e=>{if(!(e.target as HTMLElement).closest('a'))onOpen();}} aria-label="Note">
    {value.split('\n').map((l,i)=>{const c=parseCheck(l);return c
-    ?<div key={i} className={`zno-check${c.done?' is-done':''}`}><input type="checkbox" checked={c.done} disabled={readOnly} aria-label={c.text||'Item'} onClick={e=>e.stopPropagation()} onChange={()=>onTick(i)}/><span>{c.text||' '}</span></div>
-    :<p key={i}>{l||' '}</p>;})}
+    ?<div key={i} className={`zno-check${c.done?' is-done':''}`}><input type="checkbox" checked={c.done} disabled={readOnly} aria-label={c.text||'Item'} onClick={e=>e.stopPropagation()} onChange={()=>onTick(i)}/><span>{c.text?<Linkify text={c.text}/>:' '}</span></div>
+    :<p key={i}>{l?<Linkify text={l}/>:' '}</p>;})}
   </div>}
   <textarea ref={el=>{ta.current=el;setRef(el);}} className={`zno-write${preview?' is-hidden':''}`} rows={1} value={value} maxLength={8000} readOnly={readOnly} placeholder={placeholder} aria-label="Note"
    onChange={e=>{onChange(e.target.value);onTrack(e.currentTarget);}} onSelect={e=>onTrack(e.currentTarget)} onKeyUp={e=>onTrack(e.currentTarget)} onClick={e=>onTrack(e.currentTarget)}
@@ -153,7 +154,7 @@ export default function NoteBody({body,readOnly,clips,docs,loaded,onBody,onRemov
   {model.texts.map((t,i)=>{
    const last=i===lastIdx,hidden=readOnly&&t==='';
    return <div key={`s${i}`} className={`zno-slotwrap${last?" is-last":""}`}>
-    {!hidden&&<Slot value={t} readOnly={readOnly} placeholder={last&&nothing&&!readOnly?'Start writing…':''} preview={hasCheck(t)&&(readOnly||editing!==i)} last={last} empty={t===''}
+    {!hidden&&<Slot value={t} readOnly={readOnly} placeholder={last&&nothing&&!readOnly?'Start writing…':''} preview={(hasCheck(t)||hasUrl(t))&&(readOnly||editing!==i)} last={last} empty={t===''}
      setRef={el=>{refs.current[i]=el;}} onChange={v=>setText(i,v)} onTrack={track(i)} onKey={keyFor(i)} onFocus={()=>setEditing(i)} onBlur={()=>setEditing(c=>c===i?null:c)} onPaste={paste}
      onOpen={openEdit(i)} onTick={tick(i)} onOver={overSlot(i)} onDrop={dropSlot(i)}/>}
     {ind?.kind==='slot'&&ind.slot===i&&<div className="zno-dropline" style={{top:ind.y}} aria-hidden/>}

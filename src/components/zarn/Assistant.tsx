@@ -1,4 +1,5 @@
 'use client';
+import {Linkify} from './SmartLink';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {ArrowRight,ArrowUp,Bell,Brain,Check,ChevronLeft,ChevronsLeft,ChevronsRight,Clock,FileText,History,ListChecks,Loader2,MessageSquarePlus,MessagesSquare,Paperclip,Plus,Send,Sparkles,Sun,Trash2,X} from 'lucide-react';
 import ZBotMark from './ZBotMark';
@@ -168,8 +169,8 @@ export default function Assistant({onClose}:{onClose:()=>void}){
 // A pasted document would fill the whole chat, so long messages show the start and open on tap.
 function UserText({text}:{text:string}){
  const [open,setOpen]=useState(false),LIMIT=500;
- if(text.length<=LIMIT)return <p>{text}</p>;
- return <p>{open?text:`${text.slice(0,LIMIT).trimEnd()}…`}<button type="button" className="zai-more" onClick={()=>setOpen(o=>!o)}>{open?'Show less':`Show all ${text.length.toLocaleString('en-GB')} characters`}</button></p>;
+ if(text.length<=LIMIT)return <p><Linkify text={text}/></p>;
+ return <p><Linkify text={open?text:`${text.slice(0,LIMIT).trimEnd()}…`}/><button type="button" className="zai-more" onClick={()=>setOpen(o=>!o)}>{open?'Show less':`Show all ${text.length.toLocaleString('en-GB')} characters`}</button></p>;
 }
 
 // Replies come back with light markdown (bold and bullet lists). Show that as formatting instead of stars.

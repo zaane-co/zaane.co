@@ -1,5 +1,6 @@
 import {Fragment,type ReactNode} from 'react';
 import {liveStatus,type ZMember} from '@/lib/zarn';
+import SmartLink from './SmartLink';
 // Message formatting without HTML injection: the body is tokenised into React nodes.
 // Supports ```code blocks```, `code`, *bold*, _italic_, ~strike~, links, <@user> mentions and <!channel>.
 const inline=/(`[^`\n]+`|\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~|https?:\/\/[^\s<]+[^\s<.,:;"')\]]|<@[0-9a-f-]{36}>|<!channel>)/g;
@@ -11,7 +12,7 @@ function inlineNodes(text:string,people:Record<string,ZMember>,me:string,key:str
   if(part.startsWith('*')&&part.endsWith('*')&&part.length>2)return <strong key={k}>{part.slice(1,-1)}</strong>;
   if(part.startsWith('_')&&part.endsWith('_')&&part.length>2)return <em key={k}>{part.slice(1,-1)}</em>;
   if(part.startsWith('~')&&part.endsWith('~')&&part.length>2)return <s key={k}>{part.slice(1,-1)}</s>;
-  if(/^https?:\/\//.test(part))return <a key={k} href={part} target="_blank" rel="noopener noreferrer">{part}</a>;
+  if(/^https?:\/\//.test(part))return <SmartLink key={k} href={part}/>;
   const m=part.match(/^<@([0-9a-f-]{36})>$/);
   if(m)return <span key={k} className={`zn-mention${m[1]===me?' is-me':''}`} data-uid={people[m[1]!]?m[1]:undefined}>@{people[m[1]!]?.display_name??'former member'}</span>;
   if(part==='<!channel>')return <span key={k} className="zn-mention is-me">@channel</span>;
