@@ -1,4 +1,5 @@
 'use client';
+import {Linkify} from './SmartLink';
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
@@ -224,7 +225,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
   <header><i style={{background:g.color}}/><b>{g.label}</b><span className="zp-count">{rows.length}</span>{!g.builtin&&(g.created_by===me.user_id||me.zarnAdmin)&&<button type="button" className="zp-icon-btn zp-del-status" aria-label={`Delete status ${g.label}`} data-tip="Delete status" onClick={()=>void deleteStatus(g)}><Trash2 size={13}/></button>}<button type="button" className="zp-icon-btn" aria-label={`Add task to ${g.label}`} data-tip="Add task" onClick={()=>add(g.key)}><Plus size={15}/></button></header>
   <div className="zp-cards">{rows.map(t=><article key={t.id} className={`zp-card${t.status==='done'?' is-done':''}${dragging===t.id?' is-dragging':''}`} draggable onDragStart={e=>{e.dataTransfer.setData('text/plain',t.id);setDragging(t.id);}} onDragEnd={()=>setDragging(null)} onClick={()=>{if(pressed.current){pressed.current=false;return;}setOpen(t.id);}} onTouchStart={e=>cardTouch.onTouchStart(t.id,e)} onTouchMove={cardTouch.onTouchMove} onTouchEnd={cardTouch.onTouchEnd} onTouchCancel={cardTouch.onTouchEnd} onContextMenu={e=>{if(window.matchMedia('(hover: none)').matches)e.preventDefault();}}>
    <div className="zp-card-top">{multi&&t.project_id&&projectPill(t.project_id)}{typePill(t.type)}{pill(t.priority)}</div>
-   <b>{t.title}</b>{t.description&&<p>{t.description}</p>}
+   <b>{t.title}</b>{t.description&&<p><Linkify text={t.description}/></p>}
    <footer><span className={`zp-est${overdue(t)?' is-overdue':''}`}><CalendarDays size={13}/>{estimate(t)}</span><Stack ids={assign[t.id]??[]}/></footer>
   </article>)}{!rows.length&&<p className="zp-empty-row">Drop tasks here</p>}</div>
  </section>;})}<button type="button" className="zp-addcol" onClick={()=>setAddingStatus({})}><Plus size={16}/>Add status</button></div>;
@@ -262,7 +263,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
  return <div className="zn-page zp-page">
   {!leadId&&<header className="zp-head">
    {mine?<div className="zp-title"><span className="zp-badge is-ink"><ListChecks size={22}/></span><div><h1>To-dos</h1><p>{me.zarnAdmin?'Every task across every project. Others only see tasks assigned to them.':'Tasks assigned to you, plus your own to-dos, across every project.'}</p></div></div>
-    :<div className="zp-title"><span className="zp-badge" style={{background:project!.color}}>{project!.name.slice(0,1).toUpperCase()}</span><div><h1>{project!.name}</h1>{project!.description&&<p>{project!.description}</p>}{project!.lead_id&&(()=>{const c=z.channels.find(x=>x.kind==='client'&&x.lead_id===project!.lead_id);return c?<p><Link href={`/zarn/clients/${project!.lead_id}`} className="zp-client-link">Client: {z.title(c)}</Link></p>:null;})()}</div></div>}
+    :<div className="zp-title"><span className="zp-badge" style={{background:project!.color}}>{project!.name.slice(0,1).toUpperCase()}</span><div><h1>{project!.name}</h1>{project!.description&&<p><Linkify text={project!.description}/></p>}{project!.lead_id&&(()=>{const c=z.channels.find(x=>x.kind==='client'&&x.lead_id===project!.lead_id);return c?<p><Link href={`/zarn/clients/${project!.lead_id}`} className="zp-client-link">Client: {z.title(c)}</Link></p>:null;})()}</div></div>}
    {!mine&&<div className="zp-head-right">
     <button type="button" className="zp-members" aria-label="Project members" data-tip="Members" onClick={()=>setShowMembers(true)}><Stack ids={members} max={4}/></button>
     <button type="button" className="zp-btn" onClick={()=>setInviting(true)}><UserPlus size={15}/>Invite</button>
@@ -351,7 +352,7 @@ function TaskDrawer({task,assignees,typeOptions,projectLabel,loadMembers,onClose
     <label className="zp-block">Description<textarea className="zp-input" rows={5} maxLength={4000} value={desc} placeholder="Add more detail…" onChange={e=>setDesc(e.target.value)} onBlur={()=>{if(desc!==task.description)void save({description:desc});}}/></label>
     {err&&<p className="zn-error" role="alert">{err}</p>}
     <section className="zp-comments"><h3>Comments <span className="zp-count">{comments.length}</span></h3>
-     {comments.map(c=><div key={c.id} className="zp-comment"><Avatar m={people[c.user_id??'']} size={28}/><div><p><b>{people[c.user_id??'']?.display_name??'Someone'}</b><time>{dayOf(c.created_at)} {timeOf(c.created_at)}</time></p><span>{c.body}</span></div></div>)}
+     {comments.map(c=><div key={c.id} className="zp-comment"><Avatar m={people[c.user_id??'']} size={28}/><div><p><b>{people[c.user_id??'']?.display_name??'Someone'}</b><time>{dayOf(c.created_at)} {timeOf(c.created_at)}</time></p><span><Linkify text={c.body}/></span></div></div>)}
      {!comments.length&&<p className="zp-muted">No comments yet.</p>}
      <form onSubmit={send} className="zp-comment-form"><input className="zp-input" value={text} maxLength={4000} placeholder="Write a comment…" onChange={e=>setText(e.target.value)} aria-label="Comment"/><button type="submit" className="zp-btn is-dark" disabled={sending||!text.trim()} aria-label="Post comment"><Send size={14}/></button></form>
     </section>

@@ -1,4 +1,5 @@
 'use client';
+import {Linkify} from './SmartLink';
 import Dropdown from '@/components/ui/Dropdown';
 import {useConfirm} from './ConfirmProvider';
 import ClientProjects from './ClientProjects';
@@ -180,7 +181,7 @@ function Activity({data}:{data:SpaceData}){
  const who=(id:string|null)=>id?(z.people[id]?.display_name??data.names[id]??'Someone'):'System';
  const label=(a:SpaceData['activities'][number])=>a.kind==='stage'?`moved the deal from ${a.meta.from} to ${a.meta.to}`:a.kind==='email'?`emailed the client: ${a.meta.subject??''}`:a.kind==='task'?'completed a task':a.kind==='call'?'logged a call':a.kind==='meeting'?'logged a meeting':'added a note';
  return <div className="zn-pane"><div className="zn-pane-inner">
-  {data.activities.length?<ol className="zn-timeline">{data.activities.map(a=><li key={a.id}><b>{who(a.author_id)}</b> {label(a)}<time>{ago(a.created_at)}</time>{a.body&&a.kind!=='stage'&&<p>{a.body}</p>}</li>)}</ol>:<p className="zn-note">No CRM activity yet.</p>}
+  {data.activities.length?<ol className="zn-timeline">{data.activities.map(a=><li key={a.id}><b>{who(a.author_id)}</b> {label(a)}<time>{ago(a.created_at)}</time>{a.body&&a.kind!=='stage'&&<p><Linkify text={a.body}/></p>}</li>)}</ol>:<p className="zn-note">No CRM activity yet.</p>}
  </div></div>;
 }
 
