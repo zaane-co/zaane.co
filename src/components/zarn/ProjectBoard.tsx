@@ -15,6 +15,7 @@ import SavedMessages from './SavedMessages';
 import ChannelView from './ChannelView';
 import ClientVault from './ClientVault';
 import NotesPanel from './NotesPanel';
+import {rememberProject} from '@/lib/zarn-notes';
 import {MoveToGroup,ProjectDocs,ProjectTeam} from './ProjectExtras';
 import Dropdown from '@/components/ui/Dropdown';
 import {useConfirm} from './ConfirmProvider';
@@ -56,6 +57,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
  const [project,setProject]=useState<ZProject|null|undefined>(multi?null:undefined),[allMembers,setMembers]=useState<string[]>([]),[tasks,setTasks]=useState<Task[]>([]),[assign,setAssign]=useState<Record<string,string[]>>({}),[loaded,setLoaded]=useState(false);
  // Deactivated people stay in the database (their messages too) but drop off the member list.
  const members=useMemo(()=>allMembers.filter(u=>!people[u]?.deactivated_at),[allMembers,people]);
+ useEffect(()=>{if(id)rememberProject(id);},[id]); // lets Notes offer "File under <this project>"
  const [view,setView]=useState<View>(id?'chat':'list'),[q,setQ]=useState(''),[prio,setPrio]=useState<'all'|Priority>('all'),[who,setWho]=useState('all'),[collapsed,setCollapsed]=useState<Record<string,boolean>>({});
  const [form,setForm]=useState<Form|null>(null),[open,setOpen]=useState<string|null>(null),[inviting,setInviting]=useState(false),[showMembers,setShowMembers]=useState(false),[menu,setMenu]=useState(false),[movingGroup,setMovingGroup]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[dragging,setDragging]=useState<string|null>(null);
  // Phones: long-press a Kanban card to move it (drag and drop doesn't work with touch).

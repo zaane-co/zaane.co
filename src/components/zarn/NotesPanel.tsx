@@ -1,19 +1,20 @@
 'use client';
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
-import {Check,Ellipsis,FolderKanban,ListChecks,Lock,Paperclip,Pencil,Pin,PinOff,Search,Trash2,Unlink,UserRound,Users,X} from 'lucide-react';
+import {Check,Ellipsis,FolderKanban,ListChecks,Lock,Paperclip,Pencil,Pin,PinOff,Plus,Search,Trash2,Unlink,UserRound,Users,UsersRound,X} from 'lucide-react';
 import Dropdown from '@/components/ui/Dropdown';
 import {Modal} from './Dialogs';
 import {Avatar,dayOf,timeOf} from './format';
 import {useConfirm} from './ConfirmProvider';
 import {useZarn} from './ZarnProvider';
-import {NOTE_COLUMNS,attachPatch,audienceName,kindNoun,scopeColumn,scopeOf,sortNotes,type Note,type NoteKind,type NoteScope,type NoteVisibility} from '@/lib/zarn-notes';
+import {NOTE_COLUMNS,accentFor,attachPatch,audienceName,kindNoun,lastProject,scopeColumn,scopeOf,sortNotes,type Note,type NoteKind,type NoteScope,type NoteVisibility} from '@/lib/zarn-notes';
 
 type Db=ReturnType<typeof useZarn>['db'];
 type Filter='all'|'mine'|'shared'|'loose'|'pinned';
 type TaskInfo={title:string;project_id:string|null};
 const filters:[Filter,string][]=[['all','All'],['mine','Mine'],['shared','Shared with me'],['loose','Not attached'],['pinned','Pinned']];
 const kindIcon=(k:NoteKind,size=12)=>k==='project'?<FolderKanban size={size}/>:k==='lead'?<UserRound size={size}/>:<ListChecks size={size}/>;
+const visIcon=(v:NoteVisibility)=>v==='private'?<Lock size={13}/>:v==='team'?<Users size={13}/>:<UsersRound size={13}/>;
 
 // Write a note and choose who sees it. With a scope it belongs to that project, client or task; without one it is your own
 // notes page, where a note can stand alone and be attached, moved or detached later.
@@ -24,6 +25,8 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
  const [filter,setFilter]=useState<Filter>('all'),[q,setQ]=useState('');
  const [menu,setMenu]=useState<string|null>(null),[editing,setEditing]=useState<{id:string;text:string}|null>(null),[picking,setPicking]=useState<string|null>(null),[open,setOpen]=useState<Set<string>>(new Set());
  const [tasks,setTasks]=useState<Record<string,TaskInfo>>({});
+ // The composer is one quiet line until you use it. The project you opened last is offered as a one-tap place to file loose notes.
+ const [focused,setFocused]=useState(false),[lastId]=useState(()=>lastProject()),formRef=useRef<HTMLFormElement>(null);
  const scopeKey=scope?`${scope.kind}:${scope.id}`:'all';
 
  useEffect(()=>{let live=true;void (async()=>{
@@ -34,6 +37,14 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
   if(error){setErr('Could not load notes.');setLoaded(true);return;}
   setNotes(sortNotes((data??[]) as Note[]));setLoaded(true);
  })();return()=>{live=false;};},[db,scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+ // Close the composer when you click elsewhere, but not on its own dropdown menu, which is drawn outside the form.
+ useEffect(()=>{
+  if(!focused)return;
+  const down=(e:PointerEvent)=>{const t=e.target as Element|null;if(t&&(formRef.current?.contains(t)||t.closest('.dd-menu')))return;setFocused(false);};
+  document.addEventListener('pointerdown',down);
+  return()=>document.removeEventListener('pointerdown',down);
+ },[focused]);
 
  // On the notes page, look up the titles of the tasks that notes are attached to.
  const missingTasks=useMemo(()=>[...new Set(notes.map(n=>n.task_id).filter((x):x is string=>!!x))].filter(id=>!tasks[id]),[notes,tasks]);
@@ -50,11 +61,17 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
  const clientName=(id:string)=>{const c=z.channels.find(x=>x.kind==='client'&&x.lead_id===id);return c?z.title(c):'Client';};
  const nameOf=(s:NoteScope)=>s.kind==='project'?((z.projects??[]).find(p=>p.id===s.id)?.name??'Project'):s.kind==='lead'?clientName(s.id):(tasks[s.id]?.title??'Task');
  const hrefOf=(s:NoteScope)=>s.kind==='project'?`/zarn/projects/${s.id}`:s.kind==='lead'?`/zarn/clients/${s.id}`:tasks[s.id]?.project_id?`/zarn/projects/${tasks[s.id]!.project_id}`:'/zarn/todos';
+ // A thin edge in the project's own colour shows where a note belongs. Clients and tasks without a project get a steady colour of their own.
+ const projectColor=(id:string)=>(z.projects??[]).find(p=>p.id===id)?.color??accentFor(id);
+ const accentOf=(at:NoteScope)=>at.kind==='project'?projectColor(at.id):at.kind==='lead'?accentFor(at.id):tasks[at.id]?.project_id?projectColor(tasks[at.id]!.project_id!):accentFor(at.id);
+ const suggest=(z.projects??[]).find(p=>p.id===lastId&&!p.archived_at);
 
  const target=scope??attach;
  // A note with nothing to be "attached" to can only be private or team-wide.
  const effVis:NoteVisibility=!target&&vis==='attached'?'private':vis;
+ const expanded=focused||!!draft||!!attach||vis!=='private';
  const visOptions=(t:NoteScope|null)=>[{value:'private',label:'Only me',hint:'Just you'},{value:'team',label:'Everyone on the team',hint:'All team members'},...(t?[{value:'attached',label:audienceName[t.kind],hint:`Whoever can see “${nameOf(t)}”`}]:[])];
+ const visTip=(v:NoteVisibility,at:NoteScope|null)=>v==='private'?'Only you can see this':v==='team'?'Everyone on the team can see this':`${at?audienceName[at.kind]:'Members'} can see this`;
 
  async function add(){
   const body=draft.trim();if(!body||busy)return;
@@ -62,7 +79,7 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
   const {data,error}=await db.from('zarn_notes').insert({user_id:me.user_id,body,visibility:effVis,...attachPatch(target)}).select(NOTE_COLUMNS).single();
   setBusy(false);
   if(error||!data){setErr('Could not save that note. Try again.');return;}
-  setNotes(n=>sortNotes([data as Note,...n]));setDraft('');
+  setNotes(n=>sortNotes([data as Note,...n]));setDraft('');setFocused(false);
  }
  async function patch(id:string,values:Partial<Pick<Note,'body'|'pinned'|'visibility'|'project_id'|'lead_id'|'task_id'>>){
   setErr('');
@@ -97,12 +114,14 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
  if(me.account_type==='guest')return <p className="zn-empty-line">Notes are for team members.</p>;
 
  function card(n:Note){
-  const mine=n.user_id===me.user_id,at=scopeOf(n),long=n.body.length>320||n.body.split('\n').length>6,expanded=open.has(n.id);
+  const mine=n.user_id===me.user_id,at=scopeOf(n),long=n.body.length>320||n.body.split('\n').length>6,isOpen=open.has(n.id);
   const who=mine?'You':people[n.user_id]?.display_name??'Someone';
-  return <article key={n.id} className={`zno-card${n.pinned?' is-pinned':''}`}>
+  const edge=!scope&&at?{'--note-accent':accentOf(at)} as React.CSSProperties:undefined;
+  return <article key={n.id} style={edge} className={`zno-card${n.pinned?' is-pinned':''}${!scope?(at?' is-filed':' is-loose'):''}`}>
    <header>
     <span className="zno-by">{!mine&&<Avatar m={people[n.user_id]} size={22}/>}<b>{who}</b></span>
     <time>{dayOf(n.created_at)} {timeOf(n.created_at)}</time>
+    <span className="zno-vis" title={visTip(n.visibility,at)} aria-label={visTip(n.visibility,at)} role="img">{visIcon(n.visibility)}</span>
     {n.pinned&&<Pin size={13} className="zno-pin" aria-label="Pinned"/>}
     {mine&&<div className="zno-menu-wrap">
      <button type="button" className="zp-icon-btn" aria-label="Note options" aria-expanded={menu===n.id} onClick={()=>setMenu(m=>m===n.id?null:n.id)}><Ellipsis size={16}/></button>
@@ -122,22 +141,25 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
      <textarea className="zno-text" rows={4} maxLength={8000} autoFocus value={editing.text} onChange={e=>setEditing({id:n.id,text:e.target.value})} aria-label="Edit note"/>
      <div className="zno-edit-bar"><button type="button" className="zp-btn" onClick={()=>setEditing(null)}>Cancel</button><button type="button" className="zp-btn is-dark" disabled={!editing.text.trim()} onClick={async()=>{if(await patch(n.id,{body:editing.text.trim()}))setEditing(null);}}>Save</button></div>
     </div>
-    :<><p className={`zno-body${long&&!expanded?' is-clamped':''}`}>{n.body}</p>
-     {long&&<button type="button" className="zn-link-btn" onClick={()=>setOpen(s=>{const x=new Set(s);if(x.has(n.id))x.delete(n.id);else x.add(n.id);return x;})}>{expanded?'Show less':'Show more'}</button>}</>}
-   <footer>
-    <span className="zno-pill">{n.visibility==='private'?<Lock size={11}/>:<Users size={11}/>}{n.visibility==='private'?'Only me':n.visibility==='team'?'Team':at?audienceName[at.kind]:'Only me'}</span>
-    {!scope&&(at?<Link className="zno-chip" href={hrefOf(at)}>{kindIcon(at.kind)}<span>{nameOf(at)}</span></Link>:<span className="zno-loose">Not attached</span>)}
-   </footer>
+    :<><p className={`zno-body${long&&!isOpen?' is-clamped':''}`}>{n.body}</p>
+     {long&&<button type="button" className="zn-link-btn" onClick={()=>setOpen(s=>{const x=new Set(s);if(x.has(n.id))x.delete(n.id);else x.add(n.id);return x;})}>{isOpen?'Show less':'Show more'}</button>}</>}
+   {!scope&&<footer>
+    {at?<Link className="zno-chip" href={hrefOf(at)}>{kindIcon(at.kind)}<span>{nameOf(at)}</span></Link>
+     :mine?<><button type="button" className="zno-file" onClick={()=>setPicking(n.id)}><Paperclip size={12}/>Not filed yet</button>
+       {suggest&&<button type="button" className="zno-suggest" onClick={()=>void reattach(n,{kind:'project',id:suggest.id})}><Plus size={12}/>File under <b>{suggest.name}</b></button>}</>
+      :<span className="zno-loose">Not attached</span>}
+   </footer>}
   </article>;
  }
 
  return <div className={`zno${compact?' is-compact':''}`}>
-  <form className="zno-compose" onSubmit={e=>{e.preventDefault();void add();}}>
-   <textarea className="zno-text" rows={compact?2:3} maxLength={8000} value={draft} aria-label="New note"
-    placeholder={scope?`Write a note about this ${kindNoun[scope.kind]}…`:'Write a note. You can attach it to a project, client or task now, or later.'}
-    onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();void add();}}}/>
+  <form ref={formRef} className={`zno-compose${expanded?' is-open':''}`} onFocus={()=>setFocused(true)} onSubmit={e=>{e.preventDefault();void add();}}>
+   <textarea className="zno-text" rows={expanded?(compact?2:3):1} maxLength={8000} value={draft} aria-label="New note"
+    placeholder={scope?`Write a note about this ${kindNoun[scope.kind]}…`:'Jot something down…'}
+    onChange={e=>setDraft(e.target.value)}
+    onKeyDown={e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();void add();}else if(e.key==='Escape'&&!draft){setFocused(false);e.currentTarget.blur();}}}/>
    <div className="zno-compose-bar">
-    <Dropdown variant="toolbar" label="Who can see this note" icon={effVis==='private'?<Lock size={14}/>:<Users size={14}/>} value={effVis} onChange={v=>setVis(v as NoteVisibility)} options={visOptions(target)}/>
+    <Dropdown variant="toolbar" label="Who can see this note" icon={visIcon(effVis)} value={effVis} onChange={v=>setVis(v as NoteVisibility)} options={visOptions(target)}/>
     {!scope&&(attach?<span className="zno-chip is-set">{kindIcon(attach.kind)}<span>{nameOf(attach)}</span><button type="button" aria-label="Remove attachment" onClick={()=>setAttach(null)}><X size={12}/></button></span>
      :<button type="button" className="zp-btn" onClick={()=>setPicking('new')}><Paperclip size={14}/>Attach</button>)}
     <button type="submit" className="zp-btn is-dark zno-save" disabled={busy||!draft.trim()}>{busy?'Saving…':'Save note'}</button>
