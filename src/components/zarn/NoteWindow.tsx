@@ -1,13 +1,14 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {ChevronLeft,ChevronRight,ChevronUp,Lock,Maximize2,Minimize2,Minus,Paperclip,Pin,PinOff,PictureInPicture2,Trash2,Undo2,Users,UsersRound,X} from 'lucide-react';
+import {ChevronLeft,ChevronRight,ChevronUp,ListChecks,ListTodo,Lock,Maximize2,Minimize2,Minus,Paperclip,Pin,PinOff,PictureInPicture2,Trash2,Undo2,Users,UsersRound,X} from 'lucide-react';
 import Dropdown from '@/components/ui/Dropdown';
 import NoteAttachDialog,{kindIcon} from './NoteAttachDialog';
+import NoteToTask from './NoteToTask';
 import {dayOf,timeOf} from './format';
 import {useConfirm} from './ConfirmProvider';
 import {useZarn} from './ZarnProvider';
-import {NOTE_COLUMNS,attachPatch,audienceName,joinNote,scopeOf,splitNote,type Note,type NoteScope,type NoteVisibility} from '@/lib/zarn-notes';
+import {NOTE_COLUMNS,attachPatch,audienceName,hasCheck,joinNote,parseCheck,scopeOf,splitNote,type Note,type NoteScope,type NoteVisibility} from '@/lib/zarn-notes';
 import {emitNote,onNote,type OpenNote} from '@/lib/zarn-notes-bus';
 
 type Status='idle'|'saving'|'saved'|'error';
@@ -24,7 +25,7 @@ export default function NoteWindow(){
  const [note,setNote]=useState<Note|null>(null),[text,setText]=useState(''),[status,setStatus]=useState<Status>('idle'),[picking,setPicking]=useState(false);
  const [dVis,setDVis]=useState<NoteVisibility>('private'),[dAttach,setDAttach]=useState<NoteScope|null>(null),[names,setNames]=useState<Record<string,string>>({});
  const pipRef=useRef<Window|null>(null);
- const [pip,setPip]=useState<{root:HTMLElement}|null>(null),[siblings,setSiblings]=useState<Note[]>([]);
+ const [pip,setPip]=useState<{root:HTMLElement}|null>(null),[siblings,setSiblings]=useState<Note[]>([]),[editing,setEditing]=useState(true),[tasking,setTasking]=useState(false);
  const idRef=useRef<string|null>(null),latest=useRef(''),lastSaved=useRef(''),timer=useRef<ReturnType<typeof setTimeout>|null>(null),run=useRef<Promise<void>|null>(null);
  const draft=useRef<{vis:NoteVisibility;attach:NoteScope|null}>({vis:'private',attach:null});
  const winRef=useRef<HTMLElement>(null),titleRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLTextAreaElement>(null),drag=useRef<{x:number;y:number;w:number;h:number;dir:string}|null>(null);
@@ -106,14 +107,16 @@ export default function NoteWindow(){
   idRef.current=n?n.id:null;latest.current=n?n.body:initial;lastSaved.current=n?n.body:'';
   draft.current={vis:'private',attach:d.attach??null};
   setSize(readSize());setSiblings(d.siblings??[]);setNote(n);setText(latest.current);setStatus('idle');setDVis('private');setDAttach(d.attach??null);setOpen(true);setMode(m=>m==='min'?'float':m);
+  // A note with a checklist opens as a readable list you can tick; any other note opens ready to type.
+  const startEditing=!n||!hasCheck(n.body);setEditing(startEditing);
   setTimeout(()=>{
-   if(!n||n.user_id===me.user_id){const b=bodyRef.current;if(b){b.focus();b.setSelectionRange(b.value.length,b.value.length);}}
-   else titleRef.current?.focus();
+   if(startEditing&&(!n||n.user_id===me.user_id)){const b=bodyRef.current;if(b){b.focus();b.setSelectionRange(b.value.length,b.value.length);}}
+   else if(n&&n.user_id!==me.user_id)titleRef.current?.focus();
   },60);
   if(!n&&initial)void flush();
  }
  const act=useRef(load),hot=useRef({ok:false});
- act.current=load;hot.current={ok:!open&&!picking};
+ act.current=load;hot.current={ok:!open&&!picking&&!tasking};
  // Step through the notes in the order the board showed them. Moving on saves the current note first.
  const idx=note?siblings.findIndex(x=>x.id===note.id):-1;
  function go(delta:number){const t=idx>=0?siblings[idx+delta]:undefined;if(t)void load({note:t,siblings});}
@@ -190,6 +193,27 @@ export default function NoteWindow(){
  const {title,body}=splitNote(text);
  const statusText=status==='saving'?'Saving…':status==='saved'?'Saved':status==='error'?'Could not save. Keep typing to retry.':'';
  const options=[{value:'private',label:'Only me',hint:'Just you'},{value:'team',label:'Everyone on the team',hint:'All team members'},...(target?[{value:'attached',label:audienceName[target.kind],hint:`Whoever can see “${nameOf(target)}”`}]:[])];
+ // Checklists: lines like "- [ ] milk". Enter on one starts the next item, Enter on an empty item ends the list, and with a checklist in the
+ // note the body shows as a list you can tick, until you click into it to edit.
+ const preview=hasCheck(body)&&(readOnly||!editing);
+ const caretTo=(b:HTMLTextAreaElement,at:number)=>setTimeout(()=>{b.focus();b.setSelectionRange(at,at);},0);
+ const lineAt=(v:string,s:number)=>{const ls=s===0?0:v.lastIndexOf('\n',s-1)+1,e=v.indexOf('\n',s);return {ls,le:e<0?v.length:e};};
+ function toggleChecklist(){
+  const b=bodyRef.current;if(!b||readOnly)return;
+  const v=b.value,{ls,le}=lineAt(v,b.selectionStart),line=v.slice(ls,le),c=parseCheck(line),nl=c?c.text:`- [ ] ${line}`;
+  onText(joinNote(title,v.slice(0,ls)+nl+v.slice(le)));setEditing(true);caretTo(b,ls+nl.length);
+ }
+ function onBodyKey(e:React.KeyboardEvent<HTMLTextAreaElement>){
+  if(e.key!=='Enter'||e.shiftKey||e.nativeEvent.isComposing)return;
+  const b=e.currentTarget,v=b.value,s=b.selectionStart;if(s!==b.selectionEnd)return;
+  const {ls,le}=lineAt(v,s),c=parseCheck(v.slice(ls,le));if(!c)return;
+  e.preventDefault();
+  if(!c.text.trim()){onText(joinNote(title,v.slice(0,ls)+v.slice(le)));caretTo(b,ls);}
+  else{const ins='\n- [ ] ';onText(joinNote(title,v.slice(0,s)+ins+v.slice(s)));caretTo(b,s+ins.length);}
+ }
+ const startEdit=()=>{if(readOnly)return;setEditing(true);setTimeout(()=>{const b=bodyRef.current;if(b){b.focus();b.setSelectionRange(b.value.length,b.value.length);}},0);};
+ const tick=(i:number)=>{if(readOnly)return;const ls=body.split('\n'),c=parseCheck(ls[i]??'');if(!c)return;ls[i]=`- [${c.done?' ':'x'}] ${c.text}`;onText(joinNote(title,ls.join('\n')));};
+ const makeTask=()=>void (async()=>{if(timer.current)clearTimeout(timer.current);await flush();setTasking(true);})();
  const card=<section ref={winRef} className={`zno-win is-${pip?'pip':mode}`} style={{'--w':`${size.w}px`,'--h':`${size.h}px`,'--dx':`${pos.x}px`,'--dy':`${pos.y}px`} as React.CSSProperties} role="dialog" aria-label="Note">
   {mode==='float'&&!pip&&(['l','t','tl'] as const).map(d=><div key={d} className={`zno-resize is-${d}`} title="Drag to resize" aria-hidden onPointerDown={down(d)} onPointerMove={move} onPointerUp={up} onPointerCancel={up}/>)}
   <header className="zno-win-bar" onPointerDown={grab} onPointerMove={carry} onPointerUp={drop} onPointerCancel={drop}>
@@ -215,6 +239,8 @@ export default function NoteWindow(){
     <Dropdown variant="toolbar" label="Who can see this note" icon={visIcon(vis)} value={vis} onChange={v=>setVisibility(v as NoteVisibility)} options={options}/>
     {target?<span className="zno-chip is-set">{kindIcon(target.kind)}<span>{nameOf(target)}</span><button type="button" aria-label="Change what it is attached to" onClick={()=>setPicking(true)}><Paperclip size={12}/></button></span>
      :<button type="button" className="zp-btn" onClick={()=>setPicking(true)}><Paperclip size={14}/>Attach</button>}
+    <button type="button" className="zp-icon-btn" aria-label="Checklist" title="Checklist: turn this line into a tick box" onMouseDown={e=>e.preventDefault()} onClick={toggleChecklist}><ListChecks size={16}/></button>
+    {note&&<button type="button" className="zp-icon-btn" aria-label="Make a task" title="Make a task from this note" onClick={makeTask}><ListTodo size={16}/></button>}
     {note&&<span className="zno-tools-end"><button type="button" className="zp-icon-btn" aria-label={note.pinned?'Unpin note':'Pin note'} title={note.pinned?'Unpin':'Pin to top'} onClick={()=>void patch({pinned:!note.pinned})}>{note.pinned?<PinOff size={16}/>:<Pin size={16}/>}</button>
      <button type="button" className="zp-icon-btn" aria-label="Delete note" title="Delete" onClick={()=>void remove()}><Trash2 size={16}/></button></span>}
    </div>}
@@ -222,7 +248,13 @@ export default function NoteWindow(){
     <input ref={titleRef} className="zno-title" value={title} maxLength={160} readOnly={readOnly} placeholder="Title" aria-label="Title"
      onChange={e=>onText(joinNote(e.target.value.replace(/\n/g,' '),body))}
      onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();bodyRef.current?.focus();}}}/>
-    <textarea ref={bodyRef} className="zno-write" value={body} maxLength={8000} readOnly={readOnly} placeholder={readOnly?'':'Start writing…'} aria-label="Note"
+    {preview&&<div className="zno-render" onClick={startEdit} aria-label="Note">
+     {body.split('\n').map((l,i)=>{const c=parseCheck(l);return c
+      ?<div key={i} className={`zno-check${c.done?' is-done':''}`}><input type="checkbox" checked={c.done} disabled={readOnly} aria-label={c.text||'Item'} onClick={e=>e.stopPropagation()} onChange={()=>tick(i)}/><span>{c.text||' '}</span></div>
+      :<p key={i}>{l||' '}</p>;})}
+    </div>}
+    <textarea ref={bodyRef} className={`zno-write${preview?' is-hidden':''}`} value={body} maxLength={8000} readOnly={readOnly} placeholder={readOnly?'':'Start writing…'} aria-label="Note"
+     onFocus={()=>setEditing(true)} onBlur={()=>setEditing(false)} onKeyDown={onBodyKey}
      onChange={e=>onText(joinNote(title,e.target.value))}/>
    </div>
    <footer className="zno-sheet-foot">
@@ -230,6 +262,7 @@ export default function NoteWindow(){
      :note?<span>{dayOf(note.created_at)} {timeOf(note.created_at)}</span>:<span>New note</span>}
    </footer>
   </>}
+  {tasking&&!pip&&note&&<NoteToTask note={note} onClose={()=>setTasking(false)}/>}
   {picking&&!pip&&<NoteAttachDialog current={target} onPick={s=>void attachTo(s)} onClose={()=>setPicking(false)}/>}
  </section>;
  return pip?createPortal(card,pip.root):card;

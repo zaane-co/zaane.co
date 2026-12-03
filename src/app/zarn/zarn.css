@@ -3999,3 +3999,12 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zno.is-compact .zno-fab{display:none}
 .zno-count{font-size:12px;color:var(--z-faint);margin-right:2px;white-space:nowrap}
 .zno-win-ctl .zp-icon-btn:disabled{opacity:.35;cursor:default}
+/* Checklists in the note window: the body reads as a list you can tick until you click into it to edit. */
+.zno-write.is-hidden{display:none}
+.zno-render{flex:1;min-height:120px;cursor:text;font-size:14.5px;line-height:1.7;overflow-wrap:anywhere}
+.zno-render p{margin:0;white-space:pre-wrap}
+.zno-check{display:flex;align-items:flex-start;gap:10px;padding:2px 0}
+.zno-check input{flex:none;width:17px;height:17px;margin-top:5px;accent-color:var(--z-accent,#2563eb);cursor:pointer}
+.zno-check.is-done span{color:var(--z-faint);text-decoration:line-through}
+.zno-prog{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--z-muted)}
+.zno-win.is-full .zno-render{font-size:16.5px}

@@ -1,12 +1,12 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
-import {Lock,Paperclip,Pin,Plus,Search,Users,UsersRound} from 'lucide-react';
+import {ListChecks,Lock,Paperclip,Pin,Plus,Search,Users,UsersRound} from 'lucide-react';
 import NoteAttachDialog,{kindIcon} from './NoteAttachDialog';
 import {Avatar,dayOf} from './format';
 import {useConfirm} from './ConfirmProvider';
 import {useZarn} from './ZarnProvider';
-import {NOTE_COLUMNS,accentFor,attachPatch,audienceName,kindNoun,lastProject,scopeColumn,scopeOf,sortNotes,splitNote,type Note,type NoteScope,type NoteVisibility} from '@/lib/zarn-notes';
+import {NOTE_COLUMNS,accentFor,attachPatch,audienceName,checkProgress,kindNoun,lastProject,previewText,scopeColumn,scopeOf,sortNotes,splitNote,type Note,type NoteScope,type NoteVisibility} from '@/lib/zarn-notes';
 import {emitNote,onNote,openNoteWindow} from '@/lib/zarn-notes-bus';
 
 type Filter='all'|'mine'|'shared'|'loose'|'pinned';
@@ -84,11 +84,12 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
   return <article key={n.id} style={edge} className={`zno-tile${n.pinned?' is-pinned':''}${!scope?(at?' is-filed':' is-loose'):''}`}>
    <button type="button" className="zno-tile-open" onClick={()=>openNoteWindow({note:n,siblings:shown})}>
     <b className="zno-tile-title">{title.trim()||'Untitled'}</b>
-    <span className={`zno-tile-text${body.trim()?"":" is-empty"}`}>{body.trim()||"No text"}</span>
+    <span className={`zno-tile-text${body.trim()?"":" is-empty"}`}>{body.trim()?previewText(body):"No text"}</span>
    </button>
    <footer>
     <span className="zno-vis" title={visTip(n.visibility,at)} aria-label={visTip(n.visibility,at)} role="img">{visIcon(n.visibility)}</span>
     {n.pinned&&<Pin size={12} className="zno-pin" aria-label="Pinned"/>}
+    {(()=>{const p=checkProgress(n.body);return p.total>0&&<span className="zno-prog" title={`${p.done} of ${p.total} done`}><ListChecks size={12}/>{p.done}/{p.total}</span>;})()}
     {!scope&&(at?<Link className="zno-chip" href={hrefOf(at)}>{kindIcon(at.kind)}<span>{nameOf(at)}</span></Link>
      :mine?<><button type="button" className="zno-file" onClick={()=>setPicking(n)}><Paperclip size={12}/>Not filed yet</button>
        {suggest&&<button type="button" className="zno-suggest" onClick={()=>void reattach(n,{kind:'project',id:suggest.id})}><Plus size={12}/>File under <b>{suggest.name}</b></button>}</>

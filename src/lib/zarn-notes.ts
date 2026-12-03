@@ -35,3 +35,10 @@ export const joinNote=(title:string,body:string)=>body?`${title}\n${body}`:title
 
 // Pinned notes first, then newest first.
 export const sortNotes=(list:Note[])=>[...list].sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.created_at.localeCompare(a.created_at));
+
+// Checklists live in the note text as "- [ ] item" and "- [x] item" lines, so they need no extra storage.
+export function parseCheck(line:string){const m=/^- \[( |x|X)\] ?(.*)$/.exec(line);return m?{done:m[1]!==' ',text:m[2]??''}:null;}
+export const hasCheck=(body:string)=>body.split('\n').some(l=>parseCheck(l));
+export function checkProgress(body:string){let done=0,total=0;for(const l of body.split('\n')){const c=parseCheck(l);if(c){total++;if(c.done)done++;}}return {done,total};}
+// How a note's text reads on a card: tick boxes as ☐ and ☑.
+export const previewText=(body:string)=>body.trim().split('\n').map(l=>{const c=parseCheck(l);return c?`${c.done?'☑':'☐'} ${c.text}`:l;}).join('\n');
