@@ -5,11 +5,12 @@ import ClientProjects from './ClientProjects';
 import ProjectBoard from './ProjectBoard';
 import ClientBrief from './ClientBrief';
 import ClientVault from './ClientVault';
+import NotesPanel from './NotesPanel';
 import {ClientDeliverables,ClientReceipts,ClientReminders} from './ClientCare';
 import {dueText,dueTone} from '@/lib/zarn-care';
 import {useState,useTransition} from 'react';
 import {useRouter} from 'next/navigation';
-import {KeyRound,FolderKanban,Check,ExternalLink,FileText,Link2,Lock,Mail,MessageSquare,Phone,Receipt,ListChecks,LayoutGrid,History,UserPlus,X,Archive,Bell,PackageCheck,ReceiptText,ArchiveRestore,Ellipsis,Trash2} from 'lucide-react';
+import {StickyNote,KeyRound,FolderKanban,Check,ExternalLink,FileText,Link2,Lock,Mail,MessageSquare,Phone,Receipt,ListChecks,LayoutGrid,History,UserPlus,X,Archive,Bell,PackageCheck,ReceiptText,ArchiveRestore,Ellipsis,Trash2} from 'lucide-react';
 import {money,ago,dueLabel,dueState,invoiceState,invoiceStateStyle,fmtDate,type InvoiceStatus} from '@/lib/crm';
 import {zarnApi} from '@/lib/zarn';
 import {useZarn} from './ZarnProvider';
@@ -29,7 +30,7 @@ export type SpaceData={
  care:{reminders:{id:string;title:string;next_on:string}[];deliverables:{id:string;title:string;next_on:string}[];today:string};
  names:Record<string,string>;canManage:boolean;canStudio:boolean;archived:boolean;canDelete:boolean;
 };
-type Tab='chat'|'overview'|'tasks'|'projects'|'reminders'|'deliverables'|'files'|'vault'|'receipts'|'activity'|'invoices';
+type Tab='chat'|'overview'|'tasks'|'projects'|'reminders'|'deliverables'|'files'|'vault'|'receipts'|'activity'|'invoices'|'notes';
 
 // A client's private space: team chat plus everything we're tracking for them.
 export default function ClientSpace({data}:{data:SpaceData}){
@@ -48,7 +49,7 @@ export default function ClientSpace({data}:{data:SpaceData}){
   try{await zarnApi('/api/zarn/clients',{lead_id:lead.id,...body});if(msg)setFlash(msg);start(()=>router.refresh());return true;}
   catch(e){setFlash(e instanceof Error?e.message:'Something went wrong.');return false;}
  }
- const tabs:[Tab,string,React.ReactNode,number?][]=[['chat','Chat',<MessageSquare key="c" size={15}/>,z.unread[data.channelId]?.unread],['overview','Overview',<LayoutGrid key="o" size={15}/>],['tasks','Tasks',<ListChecks key="t" size={15}/>],['projects','Projects',<FolderKanban key="p" size={15}/>,(z.projects??[]).filter(p=>p.lead_id===lead.id).length||undefined],['reminders','Reminders',<Bell key="r" size={15}/>,data.care.reminders.filter(r=>r.next_on<=data.care.today).length||undefined],['deliverables','Deliverables',<PackageCheck key="d" size={15}/>,data.care.deliverables.filter(d=>d.next_on<=data.care.today).length||undefined],['vault','Vault',<KeyRound key="v" size={15}/>],['files','Files',<FileText key="f" size={15}/>,data.files.length],['activity','Activity',<History key="a" size={15}/>]];
+ const tabs:[Tab,string,React.ReactNode,number?][]=[['chat','Chat',<MessageSquare key="c" size={15}/>,z.unread[data.channelId]?.unread],['overview','Overview',<LayoutGrid key="o" size={15}/>],['tasks','Tasks',<ListChecks key="t" size={15}/>],['projects','Projects',<FolderKanban key="p" size={15}/>,(z.projects??[]).filter(p=>p.lead_id===lead.id).length||undefined],['reminders','Reminders',<Bell key="r" size={15}/>,data.care.reminders.filter(r=>r.next_on<=data.care.today).length||undefined],['deliverables','Deliverables',<PackageCheck key="d" size={15}/>,data.care.deliverables.filter(d=>d.next_on<=data.care.today).length||undefined],['notes','Notes',<StickyNote key="nt" size={15}/>],['vault','Vault',<KeyRound key="v" size={15}/>],['files','Files',<FileText key="f" size={15}/>,data.files.length],['activity','Activity',<History key="a" size={15}/>]];
  if(data.invoices)tabs.push(['receipts','Receipts',<ReceiptText key="rc" size={15}/>],['invoices','Invoices',<Receipt key="i" size={15}/>,data.invoices.length]);
  const name=lead.company||lead.name;
  return <div className="zn-client">
@@ -79,6 +80,7 @@ export default function ClientSpace({data}:{data:SpaceData}){
    {tab==='reminders'&&<ClientReminders leadId={lead.id}/>}
    {tab==='deliverables'&&<ClientDeliverables leadId={lead.id}/>}
    {tab==='receipts'&&data.invoices&&<ClientReceipts leadId={lead.id} currency={lead.currency}/>}
+   {tab==='notes'&&<div className="zn-pane"><div className="zn-pane-inner"><NotesPanel scope={{kind:'lead',id:lead.id}}/></div></div>}
    {tab==='vault'&&<ClientVault leadId={lead.id}/>}
    {tab==='files'&&<Files data={data}/>}
    {tab==='activity'&&<Activity data={data}/>}
