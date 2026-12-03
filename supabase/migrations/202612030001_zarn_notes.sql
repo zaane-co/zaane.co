@@ -23,35 +23,35 @@ create index zarn_notes_task on public.zarn_notes(task_id) where task_id is not 
 
 -- A note shared with "whoever can see what it is attached to" has nobody to share with once it is detached, or once the project,
 -- client or task is deleted. It falls back to private instead of widening or leaking. Also keeps updated_at current.
-create function public.zarn_notes_tidy() returns trigger language plpgsql set search_path = '' as $$
+create function private.zarn_notes_tidy() returns trigger language plpgsql security definer set search_path = '' as $$
 begin
  if new.visibility='attached' and num_nonnulls(new.project_id,new.lead_id,new.task_id)=0 then new.visibility:='private'; end if;
  if tg_op='UPDATE' then new.updated_at:=now(); end if;
  return new;
 end $$;
-create trigger zarn_notes_tidy before insert or update on public.zarn_notes for each row execute function public.zarn_notes_tidy();
+create trigger zarn_notes_tidy before insert or update on public.zarn_notes for each row execute function private.zarn_notes_tidy();
 
 alter table public.zarn_notes enable row level security;
 
 -- Read: your own notes, notes shared with the whole team, and notes shared with the members of something you can see.
-create policy note_read on public.zarn_notes for select to authenticated using(public.zarn_is_team_member() and (
+create policy note_read on public.zarn_notes for select to authenticated using(private.zarn_is_team_member() and (
  user_id=(select auth.uid())
  or visibility='team'
  or (visibility='attached' and (
-   (project_id is not null and public.zarn_in_project(project_id))
-   or (lead_id is not null and public.zarn_in_client(lead_id))
-   or (task_id is not null and public.zarn_can_see_task(task_id))))));
+   (project_id is not null and private.zarn_in_project(project_id))
+   or (lead_id is not null and private.zarn_in_client(lead_id))
+   or (task_id is not null and private.zarn_can_see_task(task_id))))));
 
 -- Write: only you, and only onto things you can already see, so a note can't be pushed into a project or client you aren't in.
 create policy note_add on public.zarn_notes for insert to authenticated with check(
- user_id=(select auth.uid()) and public.zarn_is_team_member()
- and (project_id is null or public.zarn_in_project(project_id))
- and (lead_id is null or public.zarn_in_client(lead_id))
- and (task_id is null or public.zarn_can_see_task(task_id)));
+ user_id=(select auth.uid()) and private.zarn_is_team_member()
+ and (project_id is null or private.zarn_in_project(project_id))
+ and (lead_id is null or private.zarn_in_client(lead_id))
+ and (task_id is null or private.zarn_can_see_task(task_id)));
 create policy note_edit on public.zarn_notes for update to authenticated
- using(user_id=(select auth.uid()) and public.zarn_is_team_member())
- with check(user_id=(select auth.uid()) and public.zarn_is_team_member()
-  and (project_id is null or public.zarn_in_project(project_id))
-  and (lead_id is null or public.zarn_in_client(lead_id))
-  and (task_id is null or public.zarn_can_see_task(task_id)));
-create policy note_remove on public.zarn_notes for delete to authenticated using(user_id=(select auth.uid()) and public.zarn_is_team_member());
+ using(user_id=(select auth.uid()) and private.zarn_is_team_member())
+ with check(user_id=(select auth.uid()) and private.zarn_is_team_member()
+  and (project_id is null or private.zarn_in_project(project_id))
+  and (lead_id is null or private.zarn_in_client(lead_id))
+  and (task_id is null or private.zarn_can_see_task(task_id)));
+create policy note_remove on public.zarn_notes for delete to authenticated using(user_id=(select auth.uid()) and private.zarn_is_team_member());
