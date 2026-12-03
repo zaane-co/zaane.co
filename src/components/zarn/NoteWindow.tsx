@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {ChevronUp,Lock,Maximize2,Minimize2,Minus,Paperclip,Pin,PinOff,PictureInPicture2,Trash2,Undo2,Users,UsersRound,X} from 'lucide-react';
+import {ChevronLeft,ChevronRight,ChevronUp,Lock,Maximize2,Minimize2,Minus,Paperclip,Pin,PinOff,PictureInPicture2,Trash2,Undo2,Users,UsersRound,X} from 'lucide-react';
 import Dropdown from '@/components/ui/Dropdown';
 import NoteAttachDialog,{kindIcon} from './NoteAttachDialog';
 import {dayOf,timeOf} from './format';
@@ -24,7 +24,7 @@ export default function NoteWindow(){
  const [note,setNote]=useState<Note|null>(null),[text,setText]=useState(''),[status,setStatus]=useState<Status>('idle'),[picking,setPicking]=useState(false);
  const [dVis,setDVis]=useState<NoteVisibility>('private'),[dAttach,setDAttach]=useState<NoteScope|null>(null),[names,setNames]=useState<Record<string,string>>({});
  const pipRef=useRef<Window|null>(null);
- const [pip,setPip]=useState<{root:HTMLElement}|null>(null);
+ const [pip,setPip]=useState<{root:HTMLElement}|null>(null),[siblings,setSiblings]=useState<Note[]>([]);
  const idRef=useRef<string|null>(null),latest=useRef(''),lastSaved=useRef(''),timer=useRef<ReturnType<typeof setTimeout>|null>(null),run=useRef<Promise<void>|null>(null);
  const draft=useRef<{vis:NoteVisibility;attach:NoteScope|null}>({vis:'private',attach:null});
  const winRef=useRef<HTMLElement>(null),titleRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLTextAreaElement>(null),drag=useRef<{x:number;y:number;w:number;h:number;dir:string}|null>(null);
@@ -105,7 +105,7 @@ export default function NoteWindow(){
   const n=d.note??null,initial=d.initial??'';
   idRef.current=n?n.id:null;latest.current=n?n.body:initial;lastSaved.current=n?n.body:'';
   draft.current={vis:'private',attach:d.attach??null};
-  setSize(readSize());setNote(n);setText(latest.current);setStatus('idle');setDVis('private');setDAttach(d.attach??null);setOpen(true);setMode(m=>m==='min'?'float':m);
+  setSize(readSize());setSiblings(d.siblings??[]);setNote(n);setText(latest.current);setStatus('idle');setDVis('private');setDAttach(d.attach??null);setOpen(true);setMode(m=>m==='min'?'float':m);
   setTimeout(()=>{
    if(initial||(n&&n.user_id===me.user_id)){const b=bodyRef.current;if(b){b.focus();b.setSelectionRange(b.value.length,b.value.length);}}
    else titleRef.current?.focus();
@@ -114,6 +114,10 @@ export default function NoteWindow(){
  }
  const act=useRef(load),hot=useRef({ok:false});
  act.current=load;hot.current={ok:!open&&!picking};
+ // Step through the notes in the order the board showed them. Moving on saves the current note first.
+ const idx=note?siblings.findIndex(x=>x.id===note.id):-1;
+ function go(delta:number){const t=idx>=0?siblings[idx+delta]:undefined;if(t)void load({note:t,siblings});}
+ const goRef=useRef(go);goRef.current=go;
 
  useEffect(()=>{
   const openEv=(e:Event)=>void act.current((e as CustomEvent<OpenNote>).detail??{});
@@ -125,6 +129,8 @@ export default function NoteWindow(){
   const leave=(e:BeforeUnloadEvent)=>{if(latest.current.trim()&&latest.current!==lastSaved.current)e.preventDefault();};
   window.addEventListener('zarn-note-open',openEv);window.addEventListener('keydown',key);window.addEventListener('paste',paste);window.addEventListener('beforeunload',leave);
   const off=onNote(d=>{
+   if(d.type==='upsert')setSiblings(s=>s.map(x=>x.id===d.note.id?d.note:x));
+   if(d.type==='delete')setSiblings(s=>s.filter(x=>x.id!==d.id));
    if(d.type==='upsert'&&d.note.id===idRef.current)setNote(d.note);
    if(d.type==='delete'&&d.id===idRef.current){idRef.current=null;latest.current='';lastSaved.current='';pipRef.current?.close();setOpen(false);setNote(null);}
   });
@@ -132,7 +138,7 @@ export default function NoteWindow(){
  },[]);
  useEffect(()=>{
   if(!open)return;
-  const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!picking&&winRef.current?.contains(document.activeElement))void close();};
+  const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!picking&&winRef.current?.contains(document.activeElement))void close();if(e.altKey&&!picking&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();goRef.current(e.key==='ArrowDown'?1:-1);}};
   window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);
  },[open,picking]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -191,6 +197,11 @@ export default function NoteWindow(){
    <span className={`zno-state${status==='error'?' is-error':''}`} role="status">{statusText}</span>
    <div className="zno-win-ctl">
     {pip?<button type="button" className="zp-icon-btn" aria-label="Back to ZARN" title="Back to ZARN" onClick={dropPip}><Undo2 size={16}/></button>:<>
+    {idx>=0&&siblings.length>1&&<>
+     <span className="zno-count" aria-hidden>{idx+1} / {siblings.length}</span>
+     <button type="button" className="zp-icon-btn" aria-label="Previous note" title="Previous note (Alt+↑)" disabled={idx<=0} onClick={()=>go(-1)}><ChevronLeft size={16}/></button>
+     <button type="button" className="zp-icon-btn" aria-label="Next note" title="Next note (Alt+↓)" disabled={idx>=siblings.length-1} onClick={()=>go(1)}><ChevronRight size={16}/></button>
+    </>}
     {mode==='min'?<button type="button" className="zp-icon-btn" aria-label="Restore note" onClick={()=>setMode('float')}><ChevronUp size={16}/></button>
      :<button type="button" className="zp-icon-btn" aria-label="Minimize note" title="Minimize" onClick={()=>setMode('min')}><Minus size={16}/></button>}
     <button type="button" className="zp-icon-btn" aria-label={mode==='full'?'Exit full screen':'Full screen'} title={mode==='full'?'Exit full screen':'Full screen'} onClick={()=>setMode(m=>m==='full'?'float':'full')}>{mode==='full'?<Minimize2 size={15}/>:<Maximize2 size={15}/>}</button>

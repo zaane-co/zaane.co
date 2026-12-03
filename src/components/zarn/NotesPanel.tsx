@@ -82,7 +82,7 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
   const mine=n.user_id===me.user_id,at=scopeOf(n),{title,body}=splitNote(n.body);
   const edge=!scope&&at?{'--note-accent':accentOf(at)} as React.CSSProperties:undefined;
   return <article key={n.id} style={edge} className={`zno-tile${n.pinned?' is-pinned':''}${!scope?(at?' is-filed':' is-loose'):''}`}>
-   <button type="button" className="zno-tile-open" onClick={()=>openNoteWindow({note:n})}>
+   <button type="button" className="zno-tile-open" onClick={()=>openNoteWindow({note:n,siblings:shown})}>
     <b className="zno-tile-title">{title.trim()||'Untitled'}</b>
     <span className={`zno-tile-text${body.trim()?"":" is-empty"}`}>{body.trim()||"No text"}</span>
    </button>

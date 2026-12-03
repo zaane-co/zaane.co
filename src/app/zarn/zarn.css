@@ -3997,3 +3997,5 @@ a.zno-chip:hover{background:var(--z-hover)}
 }
 .zno.is-compact .zno-board{column-count:1;column-width:auto}
 .zno.is-compact .zno-fab{display:none}
+.zno-count{font-size:12px;color:var(--z-faint);margin-right:2px;white-space:nowrap}
+.zno-win-ctl .zp-icon-btn:disabled{opacity:.35;cursor:default}

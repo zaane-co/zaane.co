@@ -3,7 +3,7 @@
 import type {Note,NoteScope} from './zarn-notes';
 
 export type NoteEvent={type:'upsert';note:Note}|{type:'delete';id:string};
-export type OpenNote={note?:Note;initial?:string;attach?:NoteScope|null};
+export type OpenNote={note?:Note;siblings?:Note[];initial?:string;attach?:NoteScope|null};
 
 export const emitNote=(d:NoteEvent)=>window.dispatchEvent(new CustomEvent<NoteEvent>('zarn-note',{detail:d}));
 export function onNote(fn:(d:NoteEvent)=>void){const h=(e:Event)=>fn((e as CustomEvent<NoteEvent>).detail);window.addEventListener('zarn-note',h);return()=>window.removeEventListener('zarn-note',h);}
