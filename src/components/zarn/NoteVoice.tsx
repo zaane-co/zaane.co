@@ -89,7 +89,7 @@ export default function NoteVoice({noteId,canEdit,ensureNote,onCount,onRecording
    ?<div className="zno-rec" role="status"><i aria-hidden/>Recording {fmtDuration(secs)}
      <span><button type="button" className="zp-icon-btn" aria-label="Throw away recording" title="Throw away" onClick={cancel}><X size={16}/></button>
      <button type="button" className="zp-icon-btn is-keep" aria-label="Keep recording" title="Keep" onClick={keep}><Check size={16}/></button></span></div>
-   :<button type="button" className="zno-mic" disabled={busy} onClick={()=>void start()}><Mic size={15}/>{busy?'Saving recording…':'Record a voice note'}</button>)}
+   :<button type="button" className={`zno-mic${busy?' is-busy':''}`} disabled={busy} aria-label="Record a voice note" title={busy?'Saving recording…':'Record a voice note'} onClick={()=>void start()}><Mic size={16}/></button>)}
   {err&&<p className="zn-error" role="alert">{err}</p>}
  </div>;
 }

@@ -84,7 +84,7 @@ export default function NoteFiles({noteId,canEdit,ensureNote,onCount}:{noteId:st
    {canEdit&&<button type="button" className="zp-icon-btn" aria-label={`Remove ${it.name}`} title="Remove" onClick={()=>void remove(it)}><Trash2 size={14}/></button>}
   </li>)}</ul>}
   {canEdit&&<>
-   <button type="button" className="zno-mic" disabled={busy>0||items.length>=MAX_FILES_PER_NOTE} onClick={()=>input.current?.click()}><FilePlus size={15}/>{busy>0?'Adding…':items.length>=MAX_FILES_PER_NOTE?'File limit reached':'Attach a file'}</button>
+   <button type="button" className={`zno-mic${busy>0?' is-busy':''}`} disabled={busy>0||items.length>=MAX_FILES_PER_NOTE} aria-label="Attach a file" title={busy>0?'Adding…':items.length>=MAX_FILES_PER_NOTE?'File limit reached':'Attach a file'} onClick={()=>input.current?.click()}><FilePlus size={16}/></button>
    <input ref={input} type="file" multiple hidden accept={FILE_ACCEPT} onChange={e=>{const l=Array.from(e.target.files??[]);e.target.value='';void add(l);}}/>
   </>}
   {err&&<p className="zn-error" role="alert">{err}</p>}

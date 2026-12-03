@@ -4032,3 +4032,13 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zno-file-name{flex:1;min-width:0;display:flex;flex-direction:column}
 .zno-file-name b{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .zno-file-name small{font-size:11.5px;color:var(--z-faint)}
+/* Voice and file buttons: just icons, side by side. Their lists and errors still take a full row above and below. */
+.zno-extras{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:10px}
+.zno-extras .zno-voice,.zno-extras .zno-files{display:contents}
+.zno-extras .zno-clip,.zno-extras .zno-file-list{order:0;flex-basis:100%}
+.zno-extras .zno-mic,.zno-extras .zno-rec{order:1}
+.zno-extras .zno-rec{flex:1;min-width:200px}
+.zno-extras .zn-error{order:2;flex-basis:100%;margin:0}
+.zno-extras .zno-mic{display:grid;place-items:center;width:38px;height:38px;padding:0;border-radius:50%;border-style:solid}
+.zno-mic.is-busy{animation:zno-rec 1.1s ease-in-out infinite}
+.zno-extras .zno-voice,.zno-extras .zno-files{padding-top:0}

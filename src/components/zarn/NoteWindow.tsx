@@ -277,8 +277,10 @@ export default function NoteWindow(){
      onFocus={()=>setEditing(true)} onBlur={()=>setEditing(false)} onKeyDown={onBodyKey}
      onPaste={e=>{const fs=Array.from(e.clipboardData.files);if(!fs.length||readOnly)return;e.preventDefault();sendNoteFiles(fs);}}
      onChange={e=>onText(joinNote(title,e.target.value))}/>
+    <div className="zno-extras">
     <NoteVoice key={winKey} noteId={note?.id??null} canEdit={!readOnly} ensureNote={ensureNote} onCount={onClips} onRecording={on=>{recRef.current=on;}}/>
     <NoteFiles key={`f${winKey}`} noteId={note?.id??null} canEdit={!readOnly} ensureNote={ensureNote} onCount={onFiles}/>
+    </div>
    </div>
    <footer className="zno-sheet-foot">
     {readOnly&&note?<span>By {people[note.user_id]?.display_name??'a teammate'} · {dayOf(note.updated_at)} {timeOf(note.updated_at)}</span>
