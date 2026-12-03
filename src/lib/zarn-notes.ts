@@ -48,3 +48,17 @@ export const AUDIO_BUCKET='zarn-note-audio';
 export const AUDIO_COLUMNS='id,note_id,user_id,path,mime,duration_s,created_at';
 export type NoteAudio={id:string;note_id:string;user_id:string;path:string;mime:string;duration_s:number;created_at:string};
 export const fmtDuration=(s:number)=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+
+// Files on notes: documents and images, kept in a private storage bucket. The type is worked out from the file name, so the allowed
+// list below matches the bucket's and a file the browser cannot name still uploads.
+export const FILES_BUCKET='zarn-note-files';
+export const FILE_COLUMNS='id,note_id,user_id,path,name,mime,size_bytes,created_at';
+export type NoteFile={id:string;note_id:string;user_id:string;path:string;name:string;mime:string;size_bytes:number;created_at:string};
+export const MAX_FILE_BYTES=25*1024*1024;
+export const MAX_FILES_PER_NOTE=10;
+const FILE_MIME:Record<string,string>={pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',odt:'application/vnd.oasis.opendocument.text',ods:'application/vnd.oasis.opendocument.spreadsheet',odp:'application/vnd.oasis.opendocument.presentation',rtf:'application/rtf',txt:'text/plain',md:'text/markdown',csv:'text/csv',json:'application/json',zip:'application/zip',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',avif:'image/avif',heic:'image/heic'};
+export const fileExt=(name:string)=>{const i=name.lastIndexOf('.');return i<0?'':name.slice(i+1).toLowerCase();};
+export const fileMime=(name:string)=>FILE_MIME[fileExt(name)]??null;
+export const FILE_ACCEPT=Object.keys(FILE_MIME).map(e=>`.${e}`).join(',');
+export const isImage=(mime:string)=>mime.startsWith('image/')&&mime!=='image/heic';
+export const fmtSize=(b:number)=>b<1024?`${b} B`:b<1048576?`${Math.round(b/1024)} KB`:`${(b/1048576).toFixed(1)} MB`;

@@ -6,10 +6,12 @@ import Dropdown from '@/components/ui/Dropdown';
 import NoteAttachDialog,{kindIcon} from './NoteAttachDialog';
 import NoteToTask from './NoteToTask';
 import NoteVoice from './NoteVoice';
+import NoteFiles,{sendNoteFiles} from './NoteFiles';
+import {isFileDrag} from './drop';
 import {dayOf,timeOf} from './format';
 import {useConfirm} from './ConfirmProvider';
 import {useZarn} from './ZarnProvider';
-import {AUDIO_BUCKET,NOTE_COLUMNS,attachPatch,audienceName,hasCheck,joinNote,parseCheck,scopeOf,splitNote,type Note,type NoteScope,type NoteVisibility} from '@/lib/zarn-notes';
+import {AUDIO_BUCKET,FILES_BUCKET,NOTE_COLUMNS,attachPatch,audienceName,hasCheck,joinNote,parseCheck,scopeOf,splitNote,type Note,type NoteScope,type NoteVisibility} from '@/lib/zarn-notes';
 import {emitNote,onNote,type OpenNote} from '@/lib/zarn-notes-bus';
 
 type Status='idle'|'saving'|'saved'|'error';
@@ -25,7 +27,7 @@ export default function NoteWindow(){
  const [open,setOpen]=useState(false),[mode,setMode]=useState<Mode>('float'),[size,setSize]=useState({w:400,h:480});
  const [note,setNote]=useState<Note|null>(null),[text,setText]=useState(''),[status,setStatus]=useState<Status>('idle'),[picking,setPicking]=useState(false);
  const [dVis,setDVis]=useState<NoteVisibility>('private'),[dAttach,setDAttach]=useState<NoteScope|null>(null),[names,setNames]=useState<Record<string,string>>({});
- const pipRef=useRef<Window|null>(null),audioRef=useRef(0),recRef=useRef(false);
+ const pipRef=useRef<Window|null>(null),audioRef=useRef(0),filesRef=useRef(0),recRef=useRef(false);
  const [pip,setPip]=useState<{root:HTMLElement}|null>(null),[siblings,setSiblings]=useState<Note[]>([]),[editing,setEditing]=useState(true),[tasking,setTasking]=useState(false),[winKey,setWinKey]=useState(0);
  const idRef=useRef<string|null>(null),latest=useRef(''),lastSaved=useRef(''),timer=useRef<ReturnType<typeof setTimeout>|null>(null),run=useRef<Promise<void>|null>(null);
  const draft=useRef<{vis:NoteVisibility;attach:NoteScope|null}>({vis:'private',attach:null});
@@ -76,7 +78,7 @@ export default function NoteWindow(){
   if(timer.current)clearTimeout(timer.current);
   await flush();await flush();
   // A note whose words were cleared but that still has a recording keeps a title instead of being torn out.
-  if(!latest.current.trim()&&idRef.current&&audioRef.current>0){latest.current='Voice note';setText('Voice note');await flush();}
+  if(!latest.current.trim()&&idRef.current&&audioRef.current+filesRef.current>0){const t=audioRef.current>0?'Voice note':'Files';latest.current=t;setText(t);await flush();}
   const id=idRef.current;
   if(!latest.current.trim()){
    if(id){const {error}=await db.from('zarn_notes').delete().eq('id',id);if(!error)emitNote({type:'delete',id});}
@@ -108,7 +110,7 @@ export default function NoteWindow(){
  async function load(d:OpenNote){
   if(idRef.current!==null||latest.current){if(!(await finish()))return;}
   const n=d.note??null,initial=d.initial??'';
-  idRef.current=n?n.id:null;latest.current=n?n.body:initial;lastSaved.current=n?n.body:'';audioRef.current=0;recRef.current=false;setWinKey(k=>k+1);
+  idRef.current=n?n.id:null;latest.current=n?n.body:initial;lastSaved.current=n?n.body:'';audioRef.current=0;filesRef.current=0;recRef.current=false;setWinKey(k=>k+1);
   draft.current={vis:'private',attach:d.attach??null};
   setSize(readSize());setSiblings(d.siblings??[]);setNote(n);setText(latest.current);setStatus('idle');setDVis('private');setDAttach(d.attach??null);setOpen(true);setMode(m=>m==='min'?'float':m);
   // A note with a checklist opens as a readable list you can tick; any other note opens ready to type.
@@ -171,10 +173,12 @@ export default function NoteWindow(){
   if(!note||!(await confirm({title:'Delete this note?',message:'This can’t be undone.',confirm:'Delete note',danger:true})))return;
   if(timer.current)clearTimeout(timer.current);
   // The recordings go with the note, so remember their files and remove those too.
-  const {data:files}=await db.from('zarn_note_audio').select('path').eq('note_id',note.id);
+  const [{data:clips},{data:docs}]=await Promise.all([db.from('zarn_note_audio').select('path').eq('note_id',note.id),db.from('zarn_note_files').select('path').eq('note_id',note.id)]);
   const {error}=await db.from('zarn_notes').delete().eq('id',note.id);
   if(error)return;
-  const paths=((files??[]) as {path:string}[]).map(f=>f.path);if(paths.length)void db.storage.from(AUDIO_BUCKET).remove(paths);
+  const clipPaths=((clips??[]) as {path:string}[]).map(f=>f.path),docPaths=((docs??[]) as {path:string}[]).map(f=>f.path);
+  if(clipPaths.length)void db.storage.from(AUDIO_BUCKET).remove(clipPaths);
+  if(docPaths.length)void db.storage.from(FILES_BUCKET).remove(docPaths);
   const id=note.id;idRef.current=null;latest.current='';lastSaved.current='';dropPip();setOpen(false);setNote(null);emitNote({type:'delete',id});
  }
 
@@ -201,11 +205,12 @@ export default function NoteWindow(){
  const statusText=status==='saving'?'Saving…':status==='saved'?'Saved':status==='error'?'Could not save. Keep typing to retry.':'';
  const options=[{value:'private',label:'Only me',hint:'Just you'},{value:'team',label:'Everyone on the team',hint:'All team members'},...(target?[{value:'attached',label:audienceName[target.kind],hint:`Whoever can see “${nameOf(target)}”`}]:[])];
  // A recording needs a saved note to belong to, so make one first (titled "Voice note" if nothing has been written yet).
- async function ensureNote(){
-  if(!idRef.current){if(!latest.current.trim()){latest.current='Voice note';setText('Voice note');}await flush();await flush();}
+ async function ensureNote(label='Voice note'){
+  if(!idRef.current){if(!latest.current.trim()){latest.current=label;setText(label);}await flush();await flush();}
   return idRef.current;
  }
  const onClips=(noteId:string,count:number)=>{if(noteId===idRef.current)audioRef.current=count;emitNote({type:'audio',noteId,count});};
+ const onFiles=(noteId:string,count:number)=>{if(noteId===idRef.current)filesRef.current=count;emitNote({type:'files',noteId,count});};
  // Checklists: lines like "- [ ] milk". Enter on one starts the next item, Enter on an empty item ends the list, and with a checklist in the
  // note the body shows as a list you can tick, until you click into it to edit.
  const preview=hasCheck(body)&&(readOnly||!editing);
@@ -227,7 +232,9 @@ export default function NoteWindow(){
  const startEdit=()=>{if(readOnly)return;setEditing(true);setTimeout(()=>{const b=bodyRef.current;if(b){b.focus();b.setSelectionRange(b.value.length,b.value.length);}},0);};
  const tick=(i:number)=>{if(readOnly)return;const ls=body.split('\n'),c=parseCheck(ls[i]??'');if(!c)return;ls[i]=`- [${c.done?' ':'x'}] ${c.text}`;onText(joinNote(title,ls.join('\n')));};
  const makeTask=()=>void (async()=>{if(timer.current)clearTimeout(timer.current);await flush();setTasking(true);})();
- const card=<section ref={winRef} className={`zno-win is-${pip?'pip':mode}`} style={{'--w':`${size.w}px`,'--h':`${size.h}px`,'--dx':`${pos.x}px`,'--dy':`${pos.y}px`} as React.CSSProperties} role="dialog" aria-label="Note">
+ const card=<section ref={winRef} className={`zno-win is-${pip?'pip':mode}`} style={{'--w':`${size.w}px`,'--h':`${size.h}px`,'--dx':`${pos.x}px`,'--dy':`${pos.y}px`} as React.CSSProperties} role="dialog" aria-label="Note"
+  onDragOver={e=>{if(isFileDrag(e)){e.preventDefault();e.stopPropagation();}}}
+  onDrop={e=>{if(!isFileDrag(e))return;e.preventDefault();e.stopPropagation();if(!readOnly)sendNoteFiles(Array.from(e.dataTransfer.files));}}>
   {mode==='float'&&!pip&&(['l','t','tl'] as const).map(d=><div key={d} className={`zno-resize is-${d}`} title="Drag to resize" aria-hidden onPointerDown={down(d)} onPointerMove={move} onPointerUp={up} onPointerCancel={up}/>)}
   <header className="zno-win-bar" onPointerDown={grab} onPointerMove={carry} onPointerUp={drop} onPointerCancel={drop}>
    <button type="button" className="zno-win-name" onClick={()=>mode==='min'&&setMode('float')} aria-label={mode==='min'?'Open note':'Note'}>{mode==='min'?(title.trim()||'New note'):'Note'}</button>
@@ -268,8 +275,10 @@ export default function NoteWindow(){
     </div>}
     <textarea ref={bodyRef} className={`zno-write${preview?' is-hidden':''}`} value={body} maxLength={8000} readOnly={readOnly} placeholder={readOnly?'':'Start writing…'} aria-label="Note"
      onFocus={()=>setEditing(true)} onBlur={()=>setEditing(false)} onKeyDown={onBodyKey}
+     onPaste={e=>{const fs=Array.from(e.clipboardData.files);if(!fs.length||readOnly)return;e.preventDefault();sendNoteFiles(fs);}}
      onChange={e=>onText(joinNote(title,e.target.value))}/>
     <NoteVoice key={winKey} noteId={note?.id??null} canEdit={!readOnly} ensureNote={ensureNote} onCount={onClips} onRecording={on=>{recRef.current=on;}}/>
+    <NoteFiles key={`f${winKey}`} noteId={note?.id??null} canEdit={!readOnly} ensureNote={ensureNote} onCount={onFiles}/>
    </div>
    <footer className="zno-sheet-foot">
     {readOnly&&note?<span>By {people[note.user_id]?.display_name??'a teammate'} · {dayOf(note.updated_at)} {timeOf(note.updated_at)}</span>

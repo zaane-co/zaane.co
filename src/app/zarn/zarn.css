@@ -4023,3 +4023,12 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zno-rec .is-keep{color:#16a34a}
 @keyframes zno-rec{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.zno-rec i{animation:none}}
+/* Files on a note: a list of rows (thumbnail for images, a document icon otherwise), and the attach button. */
+.zno-files{flex:none;display:flex;flex-direction:column;gap:8px;padding-top:6px}
+.zno-file-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.zno-file-row{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 8px;border-radius:12px;background:var(--z-panel-2);border:1px solid var(--z-border)}
+.zno-file-thumb,.zno-file-icon{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:8px;overflow:hidden;background:var(--z-hover);color:var(--z-muted)}
+.zno-file-thumb img{width:100%;height:100%;object-fit:cover}
+.zno-file-name{flex:1;min-width:0;display:flex;flex-direction:column}
+.zno-file-name b{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zno-file-name small{font-size:11.5px;color:var(--z-faint)}
