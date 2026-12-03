@@ -108,10 +108,25 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
   if(timer.current)clearTimeout(timer.current);
   timer.current=setTimeout(()=>void flush(),700);
  }
- function openNew(){
-  idRef.current=null;latest.current='';lastSaved.current='';draft.current={vis:'private',attach:null};
-  setText('');setStatus('idle');setSheetId(null);setDVis('private');setDAttach(null);setSheetOpen(true);
+ function openNew(initial=''){
+  idRef.current=null;latest.current=initial;lastSaved.current='';draft.current={vis:'private',attach:null};
+  setText(initial);setStatus(initial?'saving':'idle');setSheetId(null);setDVis('private');setDAttach(null);setSheetOpen(true);
+  if(initial){
+   // Pasted text goes straight into the body, the cursor lands at its end, and it is saved without waiting.
+   setTimeout(()=>{const b=bodyRef.current;if(b){b.focus();b.setSelectionRange(b.value.length,b.value.length);}},60);
+   void flush();
+  }
  }
+ // Quick capture: press N, or paste, anywhere on the page (outside a text field) and a new note opens at once. Pasted text becomes its body.
+ const hot=useRef<{open:(t:string)=>void;ok:boolean}>({open:()=>{},ok:false});
+ hot.current={open:(t:string)=>openNew(t),ok:!compact&&!sheetOpen&&!picking&&me.account_type!=='guest'};
+ useEffect(()=>{
+  const free=(e:Event)=>{const t=e.target as HTMLElement|null;return hot.current.ok&&!document.querySelector('.zn-modal-scrim')&&!(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));};
+  const key=(e:KeyboardEvent)=>{if(e.key.toLowerCase()==='n'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&!e.repeat&&free(e)){e.preventDefault();hot.current.open('');}};
+  const paste=(e:ClipboardEvent)=>{const t=e.clipboardData?.getData('text/plain')??'';if(!t.trim()||!free(e))return;e.preventDefault();hot.current.open('\n'+t.slice(0,7989));};
+  window.addEventListener('keydown',key);window.addEventListener('paste',paste);
+  return()=>{window.removeEventListener('keydown',key);window.removeEventListener('paste',paste);};
+ },[]);
  function openNote(n:Note){
   idRef.current=n.id;latest.current=n.body;lastSaved.current=n.body;
   setText(n.body);setStatus('idle');setSheetId(n.id);setSheetOpen(true);
@@ -180,13 +195,13 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
    {!scope&&notes.length>0?<div className="zno-filters" role="group" aria-label="Filter notes">{filters.map(([k,l])=><button key={k} type="button" aria-pressed={filter===k} className={filter===k?'is-on':''} onClick={()=>setFilter(k)}>{l}</button>)}</div>:<span/>}
    <div className="zno-top-right">
     {!scope&&notes.length>0&&<label className="zp-search"><Search size={14}/><input placeholder="Search notes" value={q} onChange={e=>setQ(e.target.value)} aria-label="Search notes"/></label>}
-    <button type="button" className="zp-btn is-dark" onClick={openNew}><Plus size={15}/>New note</button>
+    <button type="button" className="zp-btn is-dark" title="New note (N)" onClick={()=>openNew()}><Plus size={15}/>New note</button>
    </div>
   </div>
   {err&&<p className="zn-error" role="alert">{err}</p>}
   {!loaded?<p className="zn-loading">Loading notes…</p>
    :<div className="zno-board">
-    <button type="button" className="zno-new" onClick={openNew}><Plus size={18}/><span>New note</span></button>
+    <button type="button" className="zno-new" onClick={()=>openNew()}><Plus size={18}/><span>New note</span><small>or press N, or paste</small></button>
     {shown.map(tile)}
    </div>}
   {loaded&&!shown.length&&<p className="zn-empty-line">{notes.length?'No notes match.':scope?`No notes on this ${kindNoun[scope.kind]} yet.`:'No notes yet. Tap “New note” and start writing.'}</p>}
