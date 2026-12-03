@@ -4081,3 +4081,14 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zn-hover-card em{font-style:normal;color:var(--z-muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 @keyframes znhc{from{opacity:0;transform:translateY(2px)}}
 @media (hover:none){.zn-hover-card{display:none}}
+/* Phones: the note window follows the visible area, so the keyboard never covers or crowds it.
+   --zvh/--zvt are the visible height and offset (set by ZarnPwa); the window is lifted by however much the keyboard takes. */
+@media (max-width:760px){
+ .zno-win.is-float,.zno-win.is-full{bottom:calc(100lvh - var(--zvt,0px) - var(--zvh,100lvh))}
+ .zno-win.is-full{top:var(--zvt,0px);inset-inline:0}
+ html[data-kb] .zno-win.is-float{height:calc(var(--zvh,100dvh) - 8px);max-height:none;border-radius:0}
+ /* The attach icons stay pinned at the bottom of the page area, and the text scrolls above them instead of under them. */
+ .zno-win .zno-page-body{scroll-padding-bottom:64px}
+ .zno-win .zno-extras{position:sticky;bottom:0;z-index:2;margin-top:auto;padding-bottom:10px;background:var(--z-bg)}
+ html[data-kb] .zno-win .zno-sheet-foot{display:none}
+}
