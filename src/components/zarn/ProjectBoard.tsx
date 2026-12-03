@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
-import {Archive,ArchiveRestore,BookOpen,FolderInput,KeyRound,Users as UsersIcon,FileText,Bookmark,CalendarDays,ChartGantt,ChevronDown,Ellipsis,Kanban,LayoutTemplate,List,ListChecks,ListFilter,MessageSquare,Plus,Search,Send,Trash2,UserPlus,X} from 'lucide-react';
+import {Archive,ArchiveRestore,BookOpen,StickyNote,FolderInput,KeyRound,Users as UsersIcon,FileText,Bookmark,CalendarDays,ChartGantt,ChevronDown,Ellipsis,Kanban,LayoutTemplate,List,ListChecks,ListFilter,MessageSquare,Plus,Search,Send,Trash2,UserPlus,X} from 'lucide-react';
 import {useZarn,type ZProject} from './ZarnProvider';
 import {Modal,PeoplePicker} from './Dialogs';
 import AddStatusDialog from './AddStatusDialog';
@@ -14,6 +14,7 @@ import {Avatar,dayOf,timeOf} from './format';
 import SavedMessages from './SavedMessages';
 import ChannelView from './ChannelView';
 import ClientVault from './ClientVault';
+import NotesPanel from './NotesPanel';
 import {MoveToGroup,ProjectDocs,ProjectTeam} from './ProjectExtras';
 import Dropdown from '@/components/ui/Dropdown';
 import {useConfirm} from './ConfirmProvider';
@@ -22,7 +23,7 @@ export type TaskStatus=string;
 type Priority='low'|'medium'|'high';
 type Task={id:string;project_id:string|null;lead_id?:string|null;title:string;description:string;status:TaskStatus;type:string;priority:Priority;start_at:string|null;due_at:string|null;position:number;created_by:string|null;created_at:string};
 type Comment={id:string;task_id:string;user_id:string|null;body:string;created_at:string};
-type View='kanban'|'timeline'|'list'|'saved'|'brief'|'chat'|'team'|'docs'|'vault';
+type View='kanban'|'timeline'|'list'|'saved'|'brief'|'chat'|'team'|'docs'|'vault'|'notes';
 type Form={title:string;description:string;status:TaskStatus;type:string;priority:Priority;start_at:string;due_at:string;project_id:string;assignees:string[]};
 
 const BASE_STATUSES:{key:TaskStatus;label:string;color:string}[]=[{key:'todo',label:'To-do',color:'#71717a'},{key:'in_progress',label:'On progress',color:'#2563eb'},{key:'in_review',label:'In review',color:'#d97706'},{key:'done',label:'Done',color:'#16a34a'}];
@@ -70,7 +71,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
  };
  const [formMembers,setFormMembers]=useState<string[]|null>(null),[templates,setTemplates]=useState<{save?:boolean}|null>(null);
 
- useEffect(()=>{const v=new URLSearchParams(window.location.search).get('view');if(v==='kanban'||v==='timeline'||v==='list'||(mine&&v==='saved')||(!multi&&(v==='brief'||v==='chat'||v==='team'||v==='docs'||v==='vault')))setView(v);},[mine,multi]);
+ useEffect(()=>{const v=new URLSearchParams(window.location.search).get('view');if(v==='kanban'||v==='timeline'||v==='list'||(mine&&v==='saved')||(!multi&&(v==='brief'||v==='chat'||v==='team'||v==='docs'||v==='vault'||v==='notes')))setView(v);},[mine,multi]);
  const pick=(v:View)=>{setView(v);window.history.replaceState(null,'',`?view=${v}`);requestAnimationFrame(()=>{const b=document.querySelector('.zp-body');if(b){b.scrollTop=0;b.scrollLeft=0;}const k=document.querySelector('.zp-kanban');if(k)k.scrollLeft=0;document.querySelector('.zp-tabs [aria-selected="true"]')?.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});});};
  const everyone=useMemo(()=>team.filter(m=>!m.deactivated_at&&m.joined_at&&m.account_type==='member').map(m=>m.user_id),[team]);
 
@@ -253,7 +254,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
  // A project: Chat, About, the board (list / kanban / timeline), Team, Documentation and Vault.
  const views:Tab[]=multi?[['list','List',<List key="l" size={15}/>],['kanban','Kanban',<Kanban key="k" size={15}/>],['timeline','Timeline',<ChartGantt key="t" size={15}/>],...(mine?[['saved','Saved',<Bookmark key="s" size={15}/>] as Tab]:[])]
   :[['chat','Chat',<MessageSquare key="c" size={15}/>],['brief','About',<FileText key="b" size={15}/>],['list','List',<List key="l" size={15}/>],['kanban','Kanban',<Kanban key="k" size={15}/>],['timeline','Timeline',<ChartGantt key="t" size={15}/>],
-   ...(leadId?[]:[['team','Team',<UsersIcon key="tm" size={15}/>] as Tab,['docs','Docs',<BookOpen key="d" size={15}/>] as Tab,['vault','Vault',<KeyRound key="v" size={15}/>] as Tab])];
+   ...(leadId?[]:[['team','Team',<UsersIcon key="tm" size={15}/>] as Tab,['docs','Docs',<BookOpen key="d" size={15}/>] as Tab,['notes','Notes',<StickyNote key="nt" size={15}/>] as Tab,['vault','Vault',<KeyRound key="v" size={15}/>] as Tab])];
  // Every project has its own chat, shared by the project's members.
  const chatId=id?z.channels.find(c=>c.kind==='project'&&c.project_id===id)?.id:undefined,chatUnread=chatId&&view!=='chat'?z.unread[chatId]?.unread??0:0;
  return <div className="zn-page zp-page">
@@ -268,7 +269,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
   </header>}
   <div className="zp-bar">
    <TabStrip active={view}>{views.map(([k,l,i])=><button key={k} type="button" role="tab" aria-selected={view===k} className={view===k?'is-on':''} onClick={()=>pick(k)}>{i}{l}{k==='chat'&&chatUnread>0&&<span className="zp-tab-count">{chatUnread>99?'99+':chatUnread}</span>}</button>)}</TabStrip>
-   {view!=='saved'&&view!=='chat'&&view!=='team'&&view!=='docs'&&view!=='vault'&&view!=='brief'&&<div className="zp-tools">
+   {view!=='saved'&&view!=='chat'&&view!=='team'&&view!=='docs'&&view!=='notes'&&view!=='vault'&&view!=='brief'&&<div className="zp-tools">
     <label className="zp-search"><Search size={14}/><input placeholder="Search" value={q} onChange={e=>setQ(e.target.value)} aria-label="Search tasks"/></label>
     <Dropdown variant="toolbar" label="Priority" icon={<ListFilter size={14}/>} value={prio} onChange={v=>setPrio(v as 'all'|Priority)} options={[{value:'all',label:'All priorities'},...priorities.map(p=>({value:p.key,label:p.label}))]}/>
     <Dropdown variant="toolbar" label="Assignee" value={who} onChange={setWho} options={[{value:'all',label:'Everyone'},{value:'me',label:'Assigned to me'},...filterPeople.map(m=>({value:m,label:people[m]?.display_name??'Member'}))]}/>
@@ -277,7 +278,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
    </div>}
   </div>
   {view==='chat'?<div className="zn-client-body">{chatId?<ChannelView id={chatId} embedded/>:<p className="zn-loading">Setting up the project chat…</p>}</div>
-  :<div className="zp-body" data-lenis-prevent>{view==='saved'?<SavedMessages/>:view==='team'&&project?<ProjectTeam project={project} members={members} canManage={canManage} onInvite={()=>setInviting(true)} onRemove={u=>void removeMember(u)}/>:view==='docs'&&id?<ProjectDocs projectId={id}/>:view==='vault'&&id?<div className="zpx-wrap"><ClientVault projectId={id}/></div>:view==='brief'&&project?<ProjectBrief project={project} canEdit={canManage} members={members} onSaved={(b,ab)=>setProject(p=>p&&{...p,brief:b,about:ab as Record<string,unknown>|undefined})} clientName={project.lead_id?(()=>{const c=z.channels.find(x=>x.kind==='client'&&x.lead_id===project.lead_id);return c?z.title(c):'';})():''}/>:empty??(view==='list'?listView:view==='kanban'?kanbanView:timelineView)}</div>}
+  :<div className="zp-body" data-lenis-prevent>{view==='saved'?<SavedMessages/>:view==='team'&&project?<ProjectTeam project={project} members={members} canManage={canManage} onInvite={()=>setInviting(true)} onRemove={u=>void removeMember(u)}/>:view==='docs'&&id?<ProjectDocs projectId={id}/>:view==='notes'&&id?<div className="zpx-wrap"><NotesPanel scope={{kind:'project',id}}/></div>:view==='vault'&&id?<div className="zpx-wrap"><ClientVault projectId={id}/></div>:view==='brief'&&project?<ProjectBrief project={project} canEdit={canManage} members={members} onSaved={(b,ab)=>setProject(p=>p&&{...p,brief:b,about:ab as Record<string,unknown>|undefined})} clientName={project.lead_id?(()=>{const c=z.channels.find(x=>x.kind==='client'&&x.lead_id===project.lead_id);return c?z.title(c):'';})():''}/>:empty??(view==='list'?listView:view==='kanban'?kanbanView:timelineView)}</div>}
 
   {moving&&(()=>{const t=tasks.find(x=>x.id===moving);if(!t)return null;return <div className="zp-move-scrim" onClick={()=>setMoving(null)}><div className="zp-move" role="dialog" aria-label="Move task" onClick={e=>e.stopPropagation()}>
    <div className="zp-move-list"><p className="zp-move-title"><small>Move to</small><b>{t.title}</b></p>
@@ -352,6 +353,7 @@ function TaskDrawer({task,assignees,typeOptions,projectLabel,loadMembers,onClose
      {!comments.length&&<p className="zp-muted">No comments yet.</p>}
      <form onSubmit={send} className="zp-comment-form"><input className="zp-input" value={text} maxLength={4000} placeholder="Write a comment…" onChange={e=>setText(e.target.value)} aria-label="Comment"/><button type="submit" className="zp-btn is-dark" disabled={sending||!text.trim()} aria-label="Post comment"><Send size={14}/></button></form>
     </section>
+    <section className="zp-comments zno-task"><h3>Notes</h3><NotesPanel scope={{kind:'task',id:task.id}} compact/></section>
     <p className="zp-created">Created by {creator} · {dayOf(task.created_at)}</p>
    </div>
   </aside></>;
