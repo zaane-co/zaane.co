@@ -42,3 +42,9 @@ export const hasCheck=(body:string)=>body.split('\n').some(l=>parseCheck(l));
 export function checkProgress(body:string){let done=0,total=0;for(const l of body.split('\n')){const c=parseCheck(l);if(c){total++;if(c.done)done++;}}return {done,total};}
 // How a note's text reads on a card: tick boxes as ☐ and ☑.
 export const previewText=(body:string)=>body.trim().split('\n').map(l=>{const c=parseCheck(l);return c?`${c.done?'☑':'☐'} ${c.text}`:l;}).join('\n');
+
+// Voice notes: recordings attached to a note, kept in a private storage bucket and played through signed links.
+export const AUDIO_BUCKET='zarn-note-audio';
+export const AUDIO_COLUMNS='id,note_id,user_id,path,mime,duration_s,created_at';
+export type NoteAudio={id:string;note_id:string;user_id:string;path:string;mime:string;duration_s:number;created_at:string};
+export const fmtDuration=(s:number)=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;

@@ -2,7 +2,7 @@
 // the board asks the window to open a note, and the window tells every board what it saved or deleted.
 import type {Note,NoteScope} from './zarn-notes';
 
-export type NoteEvent={type:'upsert';note:Note}|{type:'delete';id:string};
+export type NoteEvent={type:'upsert';note:Note}|{type:'delete';id:string}|{type:'audio';noteId:string;count:number};
 export type OpenNote={note?:Note;siblings?:Note[];initial?:string;attach?:NoteScope|null};
 
 export const emitNote=(d:NoteEvent)=>window.dispatchEvent(new CustomEvent<NoteEvent>('zarn-note',{detail:d}));

@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
-import {ListChecks,Lock,Paperclip,Pin,Plus,Search,Users,UsersRound} from 'lucide-react';
+import {ListChecks,Lock,Mic,Paperclip,Pin,Plus,Search,Users,UsersRound} from 'lucide-react';
 import NoteAttachDialog,{kindIcon} from './NoteAttachDialog';
 import {Avatar,dayOf} from './format';
 import {useConfirm} from './ConfirmProvider';
@@ -20,7 +20,7 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
  const z=useZarn(),{db,me,people}=z,confirm=useConfirm();
  const [notes,setNotes]=useState<Note[]>([]),[loaded,setLoaded]=useState(false),[err,setErr]=useState('');
  const [filter,setFilter]=useState<Filter>('all'),[q,setQ]=useState('');
- const [picking,setPicking]=useState<Note|null>(null),[tasks,setTasks]=useState<Record<string,TaskInfo>>({});
+ const [audio,setAudio]=useState<Record<string,number>>({}),[picking,setPicking]=useState<Note|null>(null),[tasks,setTasks]=useState<Record<string,TaskInfo>>({});
  const [lastId]=useState(()=>lastProject());
  const scopeKey=scope?`${scope.kind}:${scope.id}`:'all';
 
@@ -31,10 +31,16 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
   if(!live)return;
   if(error){setErr('Could not load notes.');setLoaded(true);return;}
   setNotes(sortNotes((data??[]) as Note[]));setLoaded(true);
+  // How many recordings each note has, for the mic mark on its card.
+  const {data:clips}=await db.from('zarn_note_audio').select('note_id').limit(2000);
+  if(!live)return;
+  const counts:Record<string,number>={};for(const c of (clips??[]) as {note_id:string}[])counts[c.note_id]=(counts[c.note_id]??0)+1;
+  setAudio(counts);
  })();return()=>{live=false;};},[db,scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
  // Whatever the note window saves, moves or deletes shows up here at once.
  useEffect(()=>onNote(d=>{
+  if(d.type==='audio'){setAudio(a=>({...a,[d.noteId]:d.count}));return;}
   if(d.type==='delete'){setNotes(n=>n.filter(x=>x.id!==d.id));return;}
   const row=d.note,inScope=!scope||row[scopeColumn[scope.kind]]===scope.id;
   setNotes(n=>sortNotes(inScope?(n.some(x=>x.id===row.id)?n.map(x=>x.id===row.id?row:x):[row,...n]):n.filter(x=>x.id!==row.id)));
@@ -90,6 +96,7 @@ export default function NotesPanel({scope,compact}:{scope?:NoteScope;compact?:bo
     <span className="zno-vis" title={visTip(n.visibility,at)} aria-label={visTip(n.visibility,at)} role="img">{visIcon(n.visibility)}</span>
     {n.pinned&&<Pin size={12} className="zno-pin" aria-label="Pinned"/>}
     {(()=>{const p=checkProgress(n.body);return p.total>0&&<span className="zno-prog" title={`${p.done} of ${p.total} done`}><ListChecks size={12}/>{p.done}/{p.total}</span>;})()}
+    {(audio[n.id]??0)>0&&<span className="zno-prog" title={`${audio[n.id]} voice note${audio[n.id]===1?'':'s'}`}><Mic size={12}/>{audio[n.id]}</span>}
     {!scope&&(at?<Link className="zno-chip" href={hrefOf(at)}>{kindIcon(at.kind)}<span>{nameOf(at)}</span></Link>
      :mine?<><button type="button" className="zno-file" onClick={()=>setPicking(n)}><Paperclip size={12}/>Not filed yet</button>
        {suggest&&<button type="button" className="zno-suggest" onClick={()=>void reattach(n,{kind:'project',id:suggest.id})}><Plus size={12}/>File under <b>{suggest.name}</b></button>}</>
