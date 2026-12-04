@@ -12,6 +12,7 @@ const actions=z.discriminatedUnion('action',[
   repeat_until:z.iso.date().nullable().default(null),people:z.array(id).min(1,'Invite at least one person.').max(100)}),
  z.object({action:z.literal('cancel'),meeting_id:id,starts_at:z.iso.datetime({offset:true}).optional()}),
  z.object({action:z.literal('retry'),run_id:id}),
+ z.object({action:z.literal('check')}),
 ]);
 
 export async function POST(request:Request){
@@ -21,6 +22,8 @@ export async function POST(request:Request){
  if(!p.success)return fail(p.error.issues[0]?.message??'Invalid request');
  const b=p.data,svc=serviceClient();
  try{
+  // Can this person create Zoho meetings? Checked when the page opens, so a missing permission shows up front.
+  if(b.action==='check'){await checkOrganizer(me.user_id);return Response.json({ok:true});}
   if(b.action==='list'){
    const {data:mine}=await svc.from('zarn_meeting_people').select('meeting_id').eq('user_id',me.user_id);
    const ids=[...new Set((mine??[]).map(x=>x.meeting_id))];

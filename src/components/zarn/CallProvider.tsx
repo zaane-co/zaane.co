@@ -57,7 +57,7 @@ export default function CallProvider({children}:{children:React.ReactNode}){
  const sig=useRef<RealtimeChannel|null>(null),watch=useRef<RealtimeChannel|null>(null),peers=useRef(new Map<string,Peer>()),ice=useRef<RTCIceServer[]>([]);
  const stream=useRef<MediaStream|null>(null),camTrack=useRef<MediaStreamTrack|null>(null),screenTrack=useRef<MediaStreamTrack|null>(null),mutedRef=useRef(false);
  const stopRing=useRef<(()=>void)|null>(null),timers=useRef<ReturnType<typeof setTimeout>[]>([]),beat=useRef<ReturnType<typeof setInterval>|null>(null),tick=useRef<ReturnType<typeof setInterval>|null>(null);
- const callEl=useRef<HTMLDivElement>(null),startedAt=useRef(0);
+ const callEl=useRef<HTMLDivElement>(null),startedAt=useRef(0),joining=useRef(false);
  const go=(p:Phase)=>{phaseRef.current=p;setPhase(p);};
  const say=useCallback((m:string,ms=4000)=>{setNotice(m);timers.current.push(setTimeout(()=>setNotice(''),ms));},[]);
  const hush=()=>{stopRing.current?.();stopRing.current=null;};
@@ -70,7 +70,7 @@ export default function CallProvider({children}:{children:React.ReactNode}){
   if(sig.current){void db.removeChannel(sig.current);sig.current=null;}
   if(watch.current){void db.removeChannel(watch.current);watch.current=null;}
   if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});
-  roomRef.current=null;incomingRef.current=null;startedAt.current=0;mutedRef.current=false;
+  roomRef.current=null;incomingRef.current=null;startedAt.current=0;mutedRef.current=false;joining.current=false;
   setRoom(null);setIncoming(null);setPres({});setStreams({});setRingees([]);setMuted(false);setCamOn(false);setSharing(false);setLocal(null);setSecs(0);setMini(false);setOuts(null);setAdding(false);go('idle');
   if(msg){setNotice(msg);timers.current.push(setTimeout(()=>setNotice(''),4000));}
  },[db]);
@@ -166,14 +166,14 @@ export default function CallProvider({children}:{children:React.ReactNode}){
  const supported=()=>{if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==='undefined'){say('Calls aren’t supported on this browser.');return false;}return true;};
  const start=useCallback(async(channelId:string,opts?:{video?:boolean;userIds?:string[]})=>{
   if(phaseRef.current!=='idle'||!supported())return;
-  setLobby({mode:'start',channelId,video:!!opts?.video,userIds:opts?.userIds});
+  joining.current=true;setLobby({mode:'start',channelId,video:!!opts?.video,userIds:opts?.userIds});
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
  const join=useCallback((callId:string)=>{
   if(roomRef.current?.id===callId){setMini(false);return;}
   if(phaseRef.current==='room'){say('Leave your current call first.');return;}
   if(!supported())return;
-  setLobby({mode:'join',callId});
+  joining.current=true;setLobby({mode:'join',callId});
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
  async function fromLobby(l:Lobby,pre:LobbyResult){
@@ -184,22 +184,25 @@ export default function CallProvider({children}:{children:React.ReactNode}){
    if(d.existing)d=await api({action:'join',call_id:d.call_id});
    enter(d);
   }catch(e){cleanup(e instanceof Error?e.message:'Could not join the call.');}
+  finally{joining.current=false;}
  }
+ async function endAll(){const r=roomRef.current;if(!r)return;try{await api({action:'end',call_id:r.id});}catch{/* still leave */}cleanup('Call ended for everyone.');}
  async function leave(msg=''){const r=roomRef.current;if(r)void api({action:'leave',call_id:r.id}).catch(()=>{});cleanup(msg);}
 
  // Ringing: someone added me to a call.
  const showIncoming=useCallback(async(callId:string)=>{
-  if(phaseRef.current!=='idle'||incomingRef.current)return;
+  if(phaseRef.current!=='idle'||incomingRef.current||joining.current)return;
   const {data:c}=await db.from('zarn_calls').select('id,channel_id,video,kind,caller_id,status').eq('id',callId).maybeSingle();
-  if(!c||!['ringing','active'].includes(c.status)||phaseRef.current!=='idle')return;
+  if(!c||!['ringing','active'].includes(c.status)||phaseRef.current!=='idle'||joining.current)return;
   const r:Room={id:c.id,channel:c.channel_id,video:!!c.video,kind:c.kind,caller:c.caller_id};
   incomingRef.current=r;setIncoming(r);go('incoming');stopRing.current=startRing('in');
   timers.current.push(setTimeout(()=>{if(incomingRef.current?.id===r.id)cleanup();},RING_TIMEOUT));
  },[db,cleanup]);
  async function accept(){
-  const r=incomingRef.current;if(!r)return;hush();incomingRef.current=null;setIncoming(null);go('idle');
-  if(!supported()||!await media(r.video)){void api({action:'decline',call_id:r.id}).catch(()=>{});return;}
+  const r=incomingRef.current;if(!r)return;hush();joining.current=true;incomingRef.current=null;setIncoming(null);go('idle');
+  if(!supported()||!await media(r.video)){joining.current=false;void api({action:'decline',call_id:r.id}).catch(()=>{});return;}
   try{enter(await api({action:'join',call_id:r.id}));}catch(e){cleanup(e instanceof Error?e.message:'This call has ended.');}
+  finally{joining.current=false;}
  }
  async function decline(text?:string){
   const r=incomingRef.current;if(!r)return;void api({action:'decline',call_id:r.id}).catch(()=>{});cleanup();
@@ -216,10 +219,10 @@ export default function CallProvider({children}:{children:React.ReactNode}){
    .on('postgres_changes',{event:'*',schema:'public',table:'zarn_call_people',filter:`user_id=eq.${me.user_id}`},(p:{new:Record<string,unknown>})=>{
     const r=p.new;if(!r?.call_id)return;
     if(r.status==='ringing'&&nowMs()-new Date(String(r.created_at)).getTime()<RING_TIMEOUT)void showIncoming(String(r.call_id));
-    else if(incomingRef.current?.id===r.call_id&&r.status!=='ringing')cleanup(); // answered or declined on another device
+    else if(phaseRef.current==='incoming'&&incomingRef.current?.id===r.call_id&&r.status!=='ringing')cleanup(); // answered or declined on another device
    })
    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'zarn_calls'},(p:{new:Record<string,unknown>})=>{
-    if(incomingRef.current?.id===p.new.id&&!['ringing','active'].includes(String(p.new.status)))cleanup();
+    if(phaseRef.current==='incoming'&&incomingRef.current?.id===p.new.id&&!['ringing','active'].includes(String(p.new.status)))cleanup();
    }).subscribe();
   return()=>{document.removeEventListener('visibilitychange',check);window.removeEventListener('focus',check);window.removeEventListener('pageshow',check);void db.removeChannel(ch);};
  },[db,me.user_id,showIncoming,cleanup]);
@@ -299,7 +302,8 @@ export default function CallProvider({children}:{children:React.ReactNode}){
      {canSink&&<button type="button" aria-label="Choose speaker" aria-expanded={!!outs} data-tip="Speaker" onClick={()=>void toggleOutputs()}><Volume2 size={19}/></button>}
      <button type="button" aria-label="Add people" data-tip="Add people" onClick={()=>setAdding(true)}><UserPlus size={19}/></button>
     </div>
-    <button type="button" className="zn-room-leave" onClick={()=>void leave()}><Phone size={16} className="zn-hangup"/>Leave</button>
+    <div className="zn-room-ends">{room.caller===me.user_id&&room.kind!=='direct'&&<button type="button" className="zn-room-end" onClick={()=>void endAll()}>End for everyone</button>}
+     <button type="button" className="zn-room-leave" onClick={()=>void leave()}><Phone size={16} className="zn-hangup"/>{room.kind==='direct'?'End call':'Leave'}</button></div>
     {outs&&<ul className="zn-call-outs zn-room-outs" aria-label="Speakers">{outs.length?outs.map(d=><li key={d.deviceId}><button type="button" onClick={()=>{setOutId(d.deviceId);setOuts(null);}}>{(outId||'default')===d.deviceId?<Check size={14}/>:<i/>}<span>{d.label||'Speaker'}</span></button></li>):<li className="is-empty">No other speakers found.</li>}</ul>}
    </footer>
    {adding&&<AddPeople members={members.filter(m=>m.user_id!==me.user_id&&!m.deactivated_at&&m.joined_at&&m.account_type==='member')} inCall={inCall} ringing={new Set(waiting.map(r=>r.user_id))} onClose={()=>setAdding(false)} onAdd={ids=>void invite(ids)}/>}

@@ -56,7 +56,7 @@ export async function POST(request:Request){
  if(request.headers.get('origin')!==new URL(request.url).origin)return bad('Invalid origin',403);
  const me=await zarnMember();if(!me)return bad('Sign in first.',401);
  const b=await request.json().catch(()=>null);
- if(!b||!['start','join','decline','leave','beat','invite'].includes(b.action))return bad('Invalid request');
+ if(!b||!['start','join','decline','leave','beat','invite','end'].includes(b.action))return bad('Invalid request');
  const svc=serviceClient(),now=new Date().toISOString();
 
  if(b.action==='start'){
@@ -110,6 +110,12 @@ export async function POST(request:Request){
   if(row.status!=='ringing')return Response.json({ok:true});
   await svc.from('zarn_call_people').update({status:'declined'}).eq('call_id',call.id).eq('user_id',me.user_id);
   if(call.kind==='direct'&&live(call))await close(svc,call,'declined',me.user_id);
+  return Response.json({ok:true});
+ }
+ // end: whoever started the call (or an admin) ends it for everyone still in it.
+ if(b.action==='end'){
+  if(call.caller_id!==me.user_id&&!me.zarnAdmin)return bad('Only the person who started the call can end it for everyone.',403);
+  if(live(call))await close(svc,call,call.answered_at?'ended':'missed',me.user_id);
   return Response.json({ok:true});
  }
  if(b.action==='leave'){

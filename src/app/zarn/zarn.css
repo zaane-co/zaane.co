@@ -4092,3 +4092,12 @@ a.zno-chip:hover{background:var(--z-hover)}
  .zno-win .zno-extras{position:sticky;bottom:0;z-index:2;margin-top:auto;padding-bottom:10px;background:var(--z-bg)}
  html[data-kb] .zno-win .zno-sheet-foot{display:none}
 }
+/* Call: Leave, plus End for everyone for whoever started it */
+.zn-room-ends{position:absolute;right:16px;display:flex;align-items:center;gap:8px}
+.zn-room-ends .zn-room-leave{position:static}
+.zn-room-end{height:44px;padding:0 16px;border-radius:12px;background:#7f1d1d;color:#fff;font-size:14px;font-weight:700;white-space:nowrap}
+.zn-room-end:hover{background:#991b1b}
+@media (max-width:760px){.zn-room-ends{position:static;margin-left:10px;gap:6px}.zn-room-ends .zn-room-leave{margin-left:0}.zn-room-end{height:44px;padding:0 12px;font-size:13px}}
+.zmt-zoho{display:flex;align-items:center;gap:16px;margin:16px 24px 0;padding:14px 16px;border-radius:12px;background:var(--z-panel);border:1px solid #d97706}
+.zmt-zoho>div{flex:1;min-width:0}.zmt-zoho b{font-size:14px}.zmt-zoho p{font-size:13px;color:var(--z-muted);margin-top:2px}
+@media (max-width:760px){.zmt-zoho{flex-direction:column;align-items:flex-start;margin:12px 16px 0}}

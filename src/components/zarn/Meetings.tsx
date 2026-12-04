@@ -23,6 +23,9 @@ export default function Meetings(){
  const [creating,setCreating]=useState(false),[showPast,setShowPast]=useState(false);
  const load=useCallback(async()=>{try{setData(await api({action:'list'}));}catch(e){setErr((e as Error).message);setData({meetings:[],items:[]});}},[]);
  useEffect(()=>{void (async()=>{await load();})();},[load]);
+ // Find out straight away if Zoho still needs permission, instead of failing when a meeting is saved.
+ const [zoho,setZoho]=useState<{code:string;msg:string}|null>(null);
+ useEffect(()=>{void api({action:'check'}).then(()=>setZoho(null)).catch((e:Error&{code?:string})=>setZoho({code:e.code??'zoho',msg:e.message}));},[]);
  const byId=useMemo(()=>new Map((data?.meetings??[]).map(m=>[m.id,m])),[data]);
  const [now,setNow]=useState(()=>Date.now());
  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),60_000);return()=>clearInterval(t);},[]);
@@ -58,6 +61,9 @@ export default function Meetings(){
  return <div className="zn-page"><div className="zn-scroll" data-lenis-prevent>
   <header className="zn-page-head"><div><h1><CalendarDays size={20}/>Meetings</h1><p>Zoho Meeting links, sent to everyone invited by DM and email. Times are Lagos time.</p></div>
    <button type="button" className="zn-btn is-primary" onClick={()=>{setErr('');setCreating(true);}}><Plus size={15}/>New meeting</button></header>
+  {zoho&&<div className="zmt-zoho"><div><b>{zoho.code==='connect'?'Connect Zoho to set up meetings':zoho.code==='scope'?'Reconnect Zoho to set up meetings':'Zoho Meeting isn’t working yet'}</b>
+   <p>{zoho.code==='connect'?'Meetings are created in your Zoho account. Connect it once from Mail.':zoho.code==='scope'?'Your Zoho connection was made before meetings existed, so Zoho needs your permission once more. It takes a few seconds.':zoho.msg}</p></div>
+   {zoho.code!=='zoho'&&<a className="zn-btn is-primary" href={zoho.code==='connect'?'/zarn/mail':'/api/zarn/zoho/connect?back=meetings'}>{zoho.code==='connect'?'Connect Zoho':'Reconnect Zoho'}</a>}</div>}
   {err&&<div className="zb-err zmt-errbar" role="alert">{err}{(code==='scope'||code==='connect')&&<a className="zn-btn" href={code==='scope'?'/api/zarn/zoho/connect?back=meetings':'/zarn/mail'}>{code==='scope'?'Reconnect Zoho':'Connect Zoho'}</a>}</div>}
   {data===null?<p className="zn-note zmt-pad">Loading…</p>:!upcoming.length&&!past.length?<div className="zn-empty-state"><h2>No meetings yet</h2><p>Set one up and everyone you invite gets the Zoho Meeting link in their DMs and email.</p>
    <button type="button" className="zn-btn is-primary" onClick={()=>setCreating(true)}><Plus size={15}/>New meeting</button></div>:<>
