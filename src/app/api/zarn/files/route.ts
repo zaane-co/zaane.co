@@ -121,7 +121,9 @@ export async function GET(request:Request){
   att=(msg?.attachments as {key:string;name:string;type:string;size?:number}[]|undefined)?.[i];
   if(!msg||msg.deleted_at||!att?.key?.startsWith('private/zarn/'))return new Response('Not found',{status:404});
  }
- if((att.size??0)>DIRECT)return Response.redirect(await signGet(att.key,att.name),302);
+ // In-app previews (?stream=1) read the bytes from the page, which storage links don't allow, so they stream through here up to 150 MB.
+ const stream=u.searchParams.get('stream')==='1'&&(att.size??0)<=150*1024*1024;
+ if((att.size??0)>DIRECT&&!stream)return Response.redirect(await signGet(att.key,att.name),302);
  try{
   const f=await getPrivate(att.key);const inline=inlineTypes.includes(f.type)&&u.searchParams.get('download')!=='1';
   return new Response(f.body,{headers:{'Content-Type':f.type,'Content-Disposition':`${inline?'inline':'attachment'}; filename="${att.name.replace(/"/g,'')}"`,'X-Content-Type-Options':'nosniff','Cache-Control':'private, max-age=3600','Content-Security-Policy':f.type==='application/pdf'?"frame-ancestors 'self'":"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox"}});

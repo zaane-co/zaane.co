@@ -25,6 +25,15 @@ function parseCsv(t:string){
  if(cell||row.length){row.push(cell);rows.push(row);}
  return rows.slice(0,1000);
 }
+// Some apps (Canva, Google Slides and others) list parts in a deck that aren't in it. PowerPoint shrugs; the previewer
+// stops with no slides. Drop those entries before rendering.
+async function tidyPptx(buf:ArrayBuffer){
+ try{
+  const JSZip=(await import('jszip')).default,zip=await JSZip.loadAsync(buf),ct=zip.file('[Content_Types].xml');if(!ct)return buf;
+  const xml=await ct.async('text'),fixed=xml.replace(/<Override\b[^>]*PartName="\/([^"]+)"[^>]*\/>/g,(m,part:string)=>zip.file(part)?m:'');
+  if(fixed===xml)return buf;zip.file('[Content_Types].xml',fixed);return await zip.generateAsync({type:'arraybuffer'});
+ }catch{return buf;}
+}
 // PowerPoint slides drawn in the browser, one under another, sized to the space they have. The file never leaves ZARN.
 export function PptxView({src,onError}:{src:string;onError:()=>void}){
  const box=useRef<HTMLDivElement>(null),[busy,setBusy]=useState(true);
@@ -32,10 +41,10 @@ export function PptxView({src,onError}:{src:string;onError:()=>void}){
   const el=box.current;if(!el)return;let live=true,view:{destroy():void}|null=null;
   void (async()=>{
    try{
-    const [r,{init}]=await Promise.all([fetch(src),import('pptx-preview')]);if(!r.ok)throw new Error();
-    const buf=await r.arrayBuffer();if(!live)return;
+    const [r,{init}]=await Promise.all([fetch(src.startsWith('/api/zarn/files')?`${src}&stream=1`:src),import('pptx-preview')]);if(!r.ok)throw new Error();
+    const buf=await tidyPptx(await r.arrayBuffer());if(!live)return;
     const w=Math.min(960,el.clientWidth-32),p=init(el,{width:w,height:Math.round(w*9/16),mode:'list'});view=p;
-    await p.preview(buf);if(live)setBusy(false);
+    await p.preview(buf);if(!el.querySelector('.pptx-preview-slide-wrapper'))throw new Error('no slides');if(live)setBusy(false);
    }catch{if(live){setBusy(false);onError();}}
   })();
   return()=>{live=false;view?.destroy();el.innerHTML='';};
