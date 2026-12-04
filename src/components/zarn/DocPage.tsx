@@ -1,4 +1,6 @@
 'use client';
+import {Pages,PageBreak} from './doc-pages';
+import {downloadPdf,downloadDocx} from './doc-export';
 import {openRichLink} from './SmartLink';
 /* eslint-disable react-hooks/refs -- menu and toolbar actions read the editor and file-picker refs only when clicked, never while rendering */
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -94,7 +96,7 @@ function Editing({doc,role,meId,sync}:{doc:Doc;role:Role;meId:string;sync:DocSyn
  },[db,doc.id,meId]);
  const canEdit=role==='owner'||role==='edit';
  const [title,setTitle]=useState(doc.title),[state,setState]=useState<'saved'|'saving'|'error'>('saved'),[sharing,setSharing]=useState(false),[linkOpen,setLinkOpen]=useState(false),[url,setUrl]=useState('');
- const [menu,setMenu]=useState<string|null>(null),[pop,setPop]=useState<'color'|'hl'|null>(null),[zoom,setZoom]=useState(100),[outline,setOutline]=useState(()=>{try{return localStorage.getItem('zarn-doc-outline')==='1';}catch{return false;}}),[counting,setCounting]=useState(false),[sheet,setSheet]=useState<null|'text'|'para'|'insert'>(null),[activeH,setActiveH]=useState(0);
+ const [menu,setMenu]=useState<string|null>(null),[pop,setPop]=useState<'color'|'hl'|null>(null),[zoom,setZoom]=useState(100),[paged,setPaged]=useState(()=>{try{return localStorage.getItem('zarn-doc-pages')!=='0';}catch{return true;}}),[outline,setOutline]=useState(()=>{try{return localStorage.getItem('zarn-doc-outline')==='1';}catch{return false;}}),[counting,setCounting]=useState(false),[sheet,setSheet]=useState<null|'text'|'para'|'insert'>(null),[activeH,setActiveH]=useState(0);
  const canvasRef=useRef<HTMLDivElement>(null);
  const editorRef=useRef<Editor|null>(null),fileRef=useRef<HTMLInputElement>(null);
  const [img,setImg]=useState({busy:false,error:''});
@@ -114,7 +116,7 @@ function Editing({doc,role,meId,sync}:{doc:Doc;role:Role;meId:string;sync:DocSyn
   else if(count&&!matchMedia('(max-width:760px)').matches)setCmtOpen(true);})();return()=>{on=false;};},[db,doc.id]);
  const editor=useEditor({
   immediatelyRender:false,shouldRerenderOnTransaction:true,editable:canEdit,...(sync?{}:{content:doc.content}),
-  extensions:[StarterKit.configure({link:false,underline:false,...(sync?{undoRedo:false}:{})}),...(sync?[Collaboration.configure({document:sync.ydoc,field:'default'})]:[]),Underline,Image,LinkExt.configure({openOnClick:false}),Placeholder.configure({placeholder:canEdit?'Start typing…':''}),
+  extensions:[Pages,PageBreak,StarterKit.configure({link:false,underline:false,...(sync?{undoRedo:false}:{})}),...(sync?[Collaboration.configure({document:sync.ydoc,field:'default'})]:[]),Underline,Image,LinkExt.configure({openOnClick:false}),Placeholder.configure({placeholder:canEdit?'Start typing…':''}),
    TextStyleKit,TextAlign.configure({types:['heading','paragraph']}),TaskList,TaskItem.configure({nested:true}),TableKit.configure({table:{resizable:true}}),DocAttrs,CommentMark],
   editorProps:{attributes:{class:'zd-prose zg-prose','aria-label':'Document'},...tools.handlers,handleClick:(_v:unknown,_p:number,e:MouseEvent)=>openRichLink(e,canEdit),
    handlePaste:(v:unknown,e:ClipboardEvent)=>{if(tools.handlers.handlePaste(v,e))return true;
@@ -160,16 +162,22 @@ function Editing({doc,role,meId,sync}:{doc:Doc;role:Role;meId:string;sync:DocSyn
  ed?.state.doc.descendants((n,pos)=>{if(n.type.name==='heading'&&n.textContent.trim())headings.push({level:n.attrs.level as number,text:n.textContent,pos});});
  const words=ed?(ed.getText().trim().match(/\S+/g)?.length??0):0;
  const jump=(pos:number)=>{if(!ed)return;ed.chain().focus().setTextSelection(pos+1).run();const at=ed.view.domAtPos(pos+1).node as HTMLElement;(at.nodeType===1?at:at.parentElement)?.scrollIntoView({block:'center',behavior:'smooth'});};
+ const togglePages=()=>setPaged(v=>{try{localStorage.setItem('zarn-doc-pages',v?'0':'1');}catch{/* ignore */}return !v;});
+ // Word comes from the saved copy, so save first.
+ async function saveThenWord(){if(timer.current){clearTimeout(timer.current);timer.current=null;}latest.current.content=editor?.getHTML()??latest.current.content;
+  if(canEdit)await db.from('zarn_docs').update({title:latest.current.title.trim()||'Untitled',content:latest.current.content,updated_by:meId}).eq('id',doc.id);downloadDocx(doc.id);}
+ const [exporting,setExporting]=useState(false);
+ async function pdf(){if(!editor)return;setExporting(true);try{await downloadPdf(title,editor.getHTML());}finally{setExporting(false);}}
  const toggleOutline=()=>setOutline(o=>{try{localStorage.setItem('zarn-doc-outline',o?'0':'1');}catch{}return !o;});
  const insertTable=()=>c().insertTable({rows:3,cols:3,withHeaderRow:true}).run();
  const menus:[string,MenuItem[]][]=ed?[
   ['File',[...(canEdit?[{label:'New document',run:()=>void create(false)},{label:'Make a copy',run:()=>void create(true)},'-' as const]:[]),...(role==='owner'||role==='edit'?[{label:'Share',run:()=>setSharing(true)}]:[]),
-   {label:'Download as Word (.doc)',run:()=>download('doc')},{label:'Download as web page (.html)',run:()=>download('html')},{label:'Download as plain text (.txt)',run:()=>download('txt')},
+   {label:exporting?'Making the PDF…':'Download as PDF (.pdf)',off:exporting,run:()=>void pdf()},{label:'Download as Word (.docx)',run:()=>void saveThenWord()},{label:'Download as web page (.html)',run:()=>download('html')},{label:'Download as plain text (.txt)',run:()=>download('txt')},
    {label:'Print or save as PDF',keys:'⌘P',run:()=>window.print()},...(role==='owner'?['-' as const,{label:'Move to trash',run:()=>void remove()}]:[])]],
   ['Edit',[{label:'Undo',keys:'⌘Z',run:()=>c().undo().run(),off:!canEdit},{label:'Redo',keys:'⌘⇧Z',run:()=>c().redo().run(),off:!canEdit},'-',{label:'Select all',keys:'⌘A',run:()=>c().selectAll().run()}]],
-  ['View',[{label:'Show outline',on:outline,run:toggleOutline},'-',...[75,100,125,150].map(z=>({label:`Zoom ${z}%`,on:zoom===z,run:()=>setZoom(z)}))]],
+  ['View',[{label:'Pages',on:paged,run:()=>{if(!paged)togglePages();}},{label:'Pageless (one long page)',on:!paged,run:()=>{if(paged)togglePages();}},'-',{label:'Show outline',on:outline,run:toggleOutline},'-',...[75,100,125,150].map(z=>({label:`Zoom ${z}%`,on:zoom===z,run:()=>setZoom(z)}))]],
   ...(canEdit?[['Insert',[{label:'Image',run:()=>fileRef.current?.click()},{label:'Table (3 × 3)',run:insertTable},{label:'Link',keys:'⌘K',run:()=>{setUrl(ed.getAttributes('link').href??'');setLinkOpen(true);}},'-',
-   {label:'Horizontal line',run:()=>c().setHorizontalRule().run()},{label:'Checklist',run:()=>c().toggleTaskList().run()},{label:'Today’s date',run:()=>c().insertContent(new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})).run()}]] as [string,MenuItem[]],
+   {label:'Page break',keys:'⌘↵',run:()=>c().insertContent({type:'pageBreak'}).run()},{label:'Horizontal line',run:()=>c().setHorizontalRule().run()},{label:'Checklist',run:()=>c().toggleTaskList().run()},{label:'Today’s date',run:()=>c().insertContent(new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})).run()}]] as [string,MenuItem[]],
    ['Format',[{label:'Bold',keys:'⌘B',on:ed.isActive('bold'),run:()=>c().toggleBold().run()},{label:'Italic',keys:'⌘I',on:ed.isActive('italic'),run:()=>c().toggleItalic().run()},{label:'Underline',keys:'⌘U',on:ed.isActive('underline'),run:()=>c().toggleUnderline().run()},{label:'Strikethrough',on:ed.isActive('strike'),run:()=>c().toggleStrike().run()},'-',
    {label:'Normal text',run:()=>c().setParagraph().run()},{label:'Heading 1',run:()=>c().toggleHeading({level:1}).run()},{label:'Heading 2',run:()=>c().toggleHeading({level:2}).run()},{label:'Heading 3',run:()=>c().toggleHeading({level:3}).run()},'-',
    {label:'Quote',on:ed.isActive('blockquote'),run:()=>c().toggleBlockquote().run()},{label:'Code block',on:ed.isActive('codeBlock'),run:()=>c().toggleCodeBlock().run()},'-',{label:'Clear formatting',keys:'⌘\\',run:()=>c().unsetAllMarks().clearNodes().run()}]] as [string,MenuItem[]]]:[]),
@@ -279,7 +287,7 @@ function Editing({doc,role,meId,sync}:{doc:Doc;role:Role;meId:string;sync:DocSyn
     <div className="zg-outline-list">{headings.length?headings.map((h,i)=><button key={i} type="button" title={h.text} className={`is-h${h.level}${i===activeH?' is-on':''}`} onClick={()=>{setActiveH(i);jump(h.pos);}}>{h.text}</button>):<p>Headings you add appear here.</p>}</div></aside>}
    <div className="zg-canvas" data-lenis-prevent ref={canvasRef} onScroll={e=>{if(!outline)return;const box=e.currentTarget,top=box.getBoundingClientRect().top+90;const hs=[...box.querySelectorAll('.zg-prose h1,.zg-prose h2,.zg-prose h3')].filter(h=>h.textContent?.trim());let k=0;hs.forEach((h,i)=>{if(h.getBoundingClientRect().top<=top)k=i;});if(k!==activeH)setActiveH(k);}}>
     {!outline&&<button type="button" className="zg-outline-btn" aria-label="Show outline" data-tip="Show outline" onClick={toggleOutline}><PanelLeft size={16}/></button>}
-    <div className="zg-page" style={{zoom:zoom/100}} onClick={canEdit?undefined:pics.onClick} onClickCapture={e=>{const c=(e.target as HTMLElement).closest('[data-comment]')?.getAttribute('data-comment');if(c){setCmtActive(c);setCmtOpen(true);}}} {...pageTouch}><EditorContent editor={editor}/></div>{pics.node}
+    <div className={`zg-page${paged?' is-paged':''}`} style={{zoom:zoom/100}} onClick={canEdit?undefined:pics.onClick} onClickCapture={e=>{const c=(e.target as HTMLElement).closest('[data-comment]')?.getAttribute('data-comment');if(c){setCmtActive(c);setCmtOpen(true);}}} {...pageTouch}><EditorContent editor={editor}/></div>{pics.node}
    </div>
    {cmtActive&&<style>{`.zg-prose [data-comment="${cmtActive.replace(/[^0-9a-f-]/gi,'')}"]{background:#fcd34d;box-shadow:0 2px 0 #f59e0b}`}</style>}
    {cmtOpen&&<CommentsPanel ed={editor} docId={doc.id} role={role} draft={cmtDraft} active={cmtActive} onActive={setCmtActive}

@@ -4149,3 +4149,12 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zmf-nav.is-prev{left:12px}.zmf-nav.is-next{right:12px}.zmf-nav:hover{background:#27272a}
 @media (max-width:760px){.zmf-card{width:calc(50% - 5px)}.zmf-stage{padding:0 8px 12px}.zmf-view header b{max-width:100%}.zmf-acts .zn-btn{height:34px;padding:0 10px;font-size:12px}}
 .zmf-grid{align-items:flex-start}.zmf-card{height:auto;padding:0;align-self:flex-start}
+/* Docs: Pages view (US Letter, 1-inch margins) with real breaks between pages */
+.zg-page.is-paged{box-sizing:border-box;align-self:flex-start;min-height:1056px;padding-bottom:0;box-shadow:none;background:repeating-linear-gradient(to bottom,#fff 0,#fff 1056px,var(--z-side) 1056px,var(--z-side) 1080px)}
+.zg-page.is-paged .ProseMirror{position:relative}
+.zg-page.is-paged .zg-prose{min-height:0}
+.zg-pgap{pointer-events:none;user-select:none}
+.zg-page hr.zg-break{border:0;border-top:1px dashed #9ca3af;margin:18px 0;height:0;overflow:visible;position:relative}
+.zg-page hr.zg-break::after{content:'Page break';position:absolute;left:50%;top:-9px;transform:translateX(-50%);padding:0 8px;background:#fff;color:#6b7280;font:600 11px Inter,Arial,sans-serif}
+.zg-page hr.zg-break.ProseMirror-selectednode{border-top-color:#2563eb}
+@media print{.zg-pgap{display:none!important}.zg-page.is-paged{background:#fff!important}.zg-page hr.zg-break{border:0;margin:0;break-after:page}.zg-page hr.zg-break::after{display:none}}

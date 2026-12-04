@@ -1,4 +1,6 @@
 'use client';
+import {downloadPdf,downloadDocx} from './doc-export';
+import {browserClient} from '@/lib/supabase/browser';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {useRouter,useSearchParams} from 'next/navigation';
 import {ClipboardList,Briefcase,Check,ChevronDown,FileSpreadsheet,FolderUp,Keyboard,CheckSquare,ChevronRight,X,Clock,Download,File as FileIcon,FileText,Folder,FolderInput,FolderPlus,HardDrive,LayoutGrid,List,Loader2,MessageSquare,MoreVertical,Pencil,Plus,RotateCcw,Search,Share2,Star,Trash2,Upload,Users} from 'lucide-react';
@@ -451,6 +453,9 @@ function ItemMenu({item,x,y,starred,mine,picked,onPick,onEditPdf,onEditTable,onO
    {item.kind==='file'&&onEditPdf&&<button type="button" onClick={act(onEditPdf)}><Pencil size={15}/>Edit as doc</button>}
    {item.kind==='file'&&onEditTable&&<button type="button" onClick={act(onEditTable)}><FileSpreadsheet size={15}/>Edit in Sheets</button>}
    {item.kind==='file'&&<a href={`/api/zarn/files?f=${item.id}&download=1`} onClick={close}><Download size={15}/>Download</a>}
+   {item.kind==='doc'&&!item.form&&!item.sheet&&<>
+    <button type="button" onClick={act(()=>void (async()=>{const {data}=await browserClient().from('zarn_docs').select('title,content').eq('id',item.id).maybeSingle();if(data)await downloadPdf(data.title,data.content??'');})())}><Download size={15}/>Download PDF</button>
+    <button type="button" onClick={act(()=>downloadDocx(item.id))}><Download size={15}/>Download Word</button></>}
    <button type="button" onClick={act(onRename)}><Pencil size={15}/>Rename</button>
    {canShare&&<button type="button" onClick={act(onShare)}><Share2 size={15}/>Share</button>}
    <button type="button" onClick={act(onMove)}><FolderInput size={15}/>Move to…</button>
