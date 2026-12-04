@@ -1,13 +1,14 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {useSearchParams} from 'next/navigation';
-import {ArrowLeft,Forward,Inbox,Mail as MailIcon,Paperclip,PenSquare,RefreshCw,Reply,ReplyAll,Search,Unplug} from 'lucide-react';
+import {ArrowLeft,Forward,Inbox,Mail as MailIcon,Paperclip,PenSquare,RefreshCw,Reply,ReplyAll,Search,Unplug,Archive,Bell,ChevronDown,ChevronUp,Clock,FileEdit,Folder,MailOpen,Newspaper,Send,ShieldAlert,Trash2,Upload} from 'lucide-react';
+import MailFiles from './MailFiles';
 import MailCompose,{type ComposeInit} from './MailCompose';
 import {useConfirm} from './ConfirmProvider';
 
 type Folder={id:string;name:string;type:string;path:string;unread:number};
 type Row={id:string;folderId:string;subject:string;summary:string;from:string;fromAddress:string;to:string;at:number;unread:boolean;attach:boolean};
-type Full={html:string;subject:string;from:string;fromAddress:string;to:string;cc:string;replyTo:string;at:number;files:{id:string;name:string;size:number}[]};
+type Full={html:string;subject:string;from:string;fromAddress:string;to:string;cc:string;replyTo:string;at:number;files:{id:string;name:string;size:number;type:string}[]};
 
 async function api<T>(body:object):Promise<T>{
  const r=await fetch('/api/zarn/mail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -17,8 +18,9 @@ async function api<T>(body:object):Promise<T>{
 }
 const errors:Record<string,string>={setup:'Zoho Mail isn’t set up on this site yet. Ask an admin.',denied:'You cancelled the Zoho sign-in.',expired:'That sign-in took too long. Try again.',zoho:'Zoho didn’t let us in. Try again.',save:'Couldn’t save your mailbox. Try again.'};
 const order=['inbox','drafts','sent','spam','trash'];
+const folderIcon=(t:string,name:string)=>{const k=`${t} ${name}`.toLowerCase();return k.includes('inbox')?<Inbox size={15}/>:k.includes('draft')?<FileEdit size={15}/>:k.includes('sent')?<Send size={15}/>:k.includes('spam')?<ShieldAlert size={15}/>:
+ k.includes('trash')?<Trash2 size={15}/>:k.includes('archive')?<Archive size={15}/>:k.includes('newsletter')?<Newspaper size={15}/>:k.includes('notification')?<Bell size={15}/>:k.includes('snooze')?<Clock size={15}/>:k.includes('outbox')?<Upload size={15}/>:<Folder size={15}/>;};
 const when=(t:number)=>{if(!t)return '';const d=new Date(t),n=new Date();return d.toDateString()===n.toDateString()?d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):d.getFullYear()===n.getFullYear()?d.toLocaleDateString([],{day:'numeric',month:'short'}):d.toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'});};
-const size=(b:number)=>b<1024*1024?`${Math.max(1,Math.round(b/1024))} KB`:`${(b/1024/1024).toFixed(1)} MB`;
 const nameOf=(s:string)=>s.replace(/<[^>]*>/g,'').replace(/"/g,'').trim()||addr(s);
 const addr=(s:string)=>{const m=s.match(/<([^>]+)>/);return (m?.[1]??s).trim();};
 const re=(s:string,p:string)=>new RegExp(`^${p}:`,'i').test(s)?s:`${p}: ${s}`;
@@ -68,6 +70,23 @@ export default function Mail(){
  function editDraft(){if(!open||!full)return;const split=(s:string)=>s.split(',').map(addr).filter(Boolean);
   setDraft({n:Date.now(),to:split(full.to),cc:split(full.cc),subject:full.subject,html:full.html,draftOf:{folderId:open.folderId,messageId:open.id}});}
  const inDrafts=folders.find(f=>f.id===folder)?.type.toLowerCase()==='drafts';
+ const idx=open&&rows?rows.findIndex(x=>x.id===open.id):-1;
+ const step=(d:number)=>{const n=rows?.[idx+d];if(n)void read(n);};
+ // Archive or delete: the email leaves the list and the next one opens.
+ async function move(to:'archive'|'trash'){if(!open||!rows)return;const cur=open,next=rows[idx+1]??rows[idx-1]??null;
+  setRows(l=>l?.filter(x=>x.id!==cur.id)??null);if(next)void read(next);else setOpen(null);
+  try{await api({action:'move',messageIds:[cur.id],to});window.dispatchEvent(new CustomEvent('zarn-toast',{detail:to==='archive'?'Archived':'Moved to Trash'}));}catch(e){lost(e);void load(1,true);}}
+ async function markUnread(){if(!open)return;const cur=open;setRows(l=>l?.map(x=>x.id===cur.id?{...x,unread:true}:x)??null);setFolders(l=>l.map(f=>f.id===cur.folderId?{...f,unread:f.unread+1}:f));setOpen(null);
+  await api({action:'flag',messageIds:[cur.id],mode:'markAsUnread'}).catch(()=>0);}
+ // Keyboard: J/K next and previous, E archive, # delete, U unread, R reply.
+ const keys=useRef<(e:KeyboardEvent)=>void>(()=>{});
+ useEffect(()=>{keys.current=(e:KeyboardEvent)=>{const t=e.target as HTMLElement;if(draft||e.metaKey||e.ctrlKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable)return;
+  if(e.key==='j'){e.preventDefault();if(open)step(1);else if(rows?.[0])void read(rows[0]);}else if(e.key==='k'){e.preventDefault();step(-1);}
+  else if(!open)return;else if(e.key==='e')void move('archive');else if(e.key==='#')void move('trash');else if(e.key==='u')void markUnread();else if(e.key==='r'){e.preventDefault();reply('reply');}else if(e.key==='Escape')setOpen(null);};});
+ useEffect(()=>{const h=(e:KeyboardEvent)=>keys.current(e);window.addEventListener('keydown',h);return()=>window.removeEventListener('keydown',h);},[]);
+ // More emails load on their own as you reach the bottom of the list.
+ const tail=useRef<HTMLDivElement>(null);
+ useEffect(()=>{const el=tail.current;if(!el||!more)return;const o=new IntersectionObserver(es=>{if(es[0]?.isIntersecting)void load((rows?.length??0)+1);},{rootMargin:'200px'});o.observe(el);return()=>o.disconnect();},[more,rows,load]);
  async function disconnect(){
   if(!await confirm({title:'Disconnect Zoho Mail?',message:'Your emails stay in Zoho. You can connect again any time.',confirm:'Disconnect',danger:true}))return;
   await api({action:'disconnect'}).catch(()=>0);setSt(s=>s?{...s,connected:false,email:null}:s);setRows(null);setFolders([]);setOpen(null);
@@ -88,7 +107,7 @@ export default function Mail(){
   {err&&<p className="zb-err zm-err" role="alert">{err}</p>}
   <div className={`zm-wrap${open?' is-reading':''}`}>
    <nav className="zm-folders" data-lenis-prevent>{folders.map(f=><button type="button" key={f.id} className={f.id===folder?'is-on':''} style={{paddingLeft:10+Math.max(0,f.path.split('/').length-2)*12}} onClick={()=>{setFolder(f.id);setOpen(null);setSearch('');setQ('');}}>
-    {f.type.toLowerCase()==='inbox'?<Inbox size={15}/>:null}<span>{f.name}</span>{f.unread>0&&<em>{f.unread}</em>}</button>)}</nav>
+    {folderIcon(f.type,f.name)}<span>{f.name}</span>{f.unread>0&&<em>{f.unread}</em>}</button>)}</nav>
    <section className="zm-list">
     <form className="zm-search" onSubmit={e=>{e.preventDefault();setOpen(null);setSearch(q.trim());}}><Search size={14}/><input value={q} onChange={e=>{setQ(e.target.value);if(!e.target.value&&search)setSearch('');}} placeholder="Search mail"/></form>
     <div className="zm-filter" role="tablist">{([[false,'All'],[true,'Unread']] as const).map(([v,l])=><button key={l} type="button" role="tab" aria-selected={onlyUnread===v} className={onlyUnread===v?'is-on':''} onClick={()=>{setOnlyUnread(v);setOpen(null);}}>{l}{v&&(folders.find(f=>f.id===folder)?.unread??0)>0?` (${folders.find(f=>f.id===folder)!.unread})`:''}</button>)}</div>
@@ -99,7 +118,7 @@ export default function Mail(){
       <span className="zm-row-top"><b>{nameOf(r.from)}</b><small>{when(r.at)}</small></span>
       <span className="zm-row-sub">{r.attach&&<Paperclip size={12}/>}{r.subject||'(no subject)'}</span>
       <span className="zm-row-sum">{r.summary}</span></button>)}
-     {more&&<button type="button" className="zn-btn zm-more" onClick={()=>void load((rows?.length??0)+1)}>Load more</button>}
+     {more&&<div ref={tail} className="zm-more-tail">Loading more…</div>}
     </div>
    </section>
    <section className="zm-read">
@@ -111,10 +130,18 @@ export default function Mail(){
      {full&&inDrafts&&<div className="zm-read-acts"><button type="button" className="zn-btn is-primary" onClick={editDraft}><PenSquare size={15}/>Edit draft</button></div>}
      {full&&!inDrafts&&<div className="zm-read-acts"><button type="button" className="zn-btn" onClick={()=>reply('reply')}><Reply size={15}/>Reply</button>
       <button type="button" className="zn-btn" onClick={()=>reply('replyall')}><ReplyAll size={15}/>Reply all</button>
-      <button type="button" className="zn-btn" onClick={()=>reply('forward')}><Forward size={15}/>Forward</button></div>}
-     {full&&full.files.length>0&&<div className="zm-files">{full.files.map(f=><a key={f.id} href={`/api/zarn/mail?f=${open.folderId}&m=${open.id}&a=${f.id}&n=${encodeURIComponent(f.name)}`}><Paperclip size={13}/>{f.name}<small>{size(f.size)}</small></a>)}</div>}
+      <button type="button" className="zn-btn" onClick={()=>reply('forward')}><Forward size={15}/>Forward</button>
+      <span className="zm-tools">
+       <button type="button" className="zm-ic" aria-label="Archive" data-tip="Archive (E)" onClick={()=>void move('archive')}><Archive size={16}/></button>
+       <button type="button" className="zm-ic" aria-label="Delete" data-tip="Delete (#)" onClick={()=>void move('trash')}><Trash2 size={16}/></button>
+       <button type="button" className="zm-ic" aria-label="Mark as unread" data-tip="Mark unread (U)" onClick={()=>void markUnread()}><MailOpen size={16}/></button>
+       <span className="zm-sep"/>
+       <button type="button" className="zm-ic" aria-label="Previous email" data-tip="Previous (K)" disabled={idx<=0} onClick={()=>step(-1)}><ChevronUp size={16}/></button>
+       <button type="button" className="zm-ic" aria-label="Next email" data-tip="Next (J)" disabled={!rows||idx>=rows.length-1} onClick={()=>step(1)}><ChevronDown size={16}/></button>
+      </span></div>}
+     {full&&full.files.length>0&&<MailFiles files={full.files} folderId={open.folderId} messageId={open.id}/>}
      {full?<iframe className="zm-body" title="Email" sandbox="allow-popups allow-popups-to-escape-sandbox"
-      srcDoc={`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; font-src https: data:"><base target="_blank"><style>body{margin:16px;font:14px/1.5 Arial,sans-serif;color:#111;background:#fff;word-wrap:break-word}img{max-width:100%;height:auto}</style>${full.html}`}/>
+      srcDoc={`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http: data:; media-src https: data:; style-src 'unsafe-inline'; font-src https: data:"><base target="_blank"><style>body{margin:16px;font:14px/1.5 Arial,sans-serif;color:#111;background:#fff;word-wrap:break-word}img{max-width:100%;height:auto}</style>${full.html}`}/>
       :<p className="zn-note zm-pad">Loading…</p>}
     </>}
    </section>

@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {serviceClient} from '@/lib/supabase/server';
 import {zarnMember} from '@/lib/zarn-server';
 import {decrypt} from '@/lib/vault';
-import {signPut} from '@/lib/r2';
+import {signPut,putPrivate,deleteFile} from '@/lib/r2';
 import {getAccount,zoho,zohoReady,MailError,type MailAccount} from '@/lib/zoho-mail';
 // ZARN Mail: each person's own Zoho mailbox. Everything goes through here so Zoho tokens stay on the server.
 const fail=(error:string,status=400)=>Response.json({error},{status});
@@ -14,6 +14,8 @@ const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('list'),folderId:zid,start:z.number().int().min(1).max(100000).default(1),q:z.string().trim().max(200).default(''),unread:z.boolean().default(false)}),
  z.object({action:z.literal('read'),folderId:zid,messageId:zid}),
  z.object({action:z.literal('search'),q:z.string().trim().min(3).max(254)}),
+ z.object({action:z.literal('move'),messageIds:z.array(zid).min(1).max(100),to:z.enum(['archive','trash','inbox'])}),
+ z.object({action:z.literal('save_file'),folderId:zid,messageId:zid,attachmentId:zid,name:z.string().trim().min(1).max(200),drive:z.enum(['my','team'])}),
  z.object({action:z.literal('send'),to:addrs,cc:addrs,bcc:addrs,subject:z.string().trim().max(500),html:z.string().max(500000),
   attachments:z.array(z.object({storeName:z.string().max(300),attachmentPath:z.string().max(1000),attachmentName:z.string().max(300)})).max(20).default([]),
   links:z.array(z.object({key:z.string().regex(/^private\/zarn\/mail\/[0-9a-f-]{36}\/[\w.-]{1,200}$/i),name:z.string().max(300),size:z.number().min(0)})).max(20).default([]),
@@ -30,6 +32,13 @@ const esc=(s:string)=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const clean=(h:string)=>h.replace(/<(script|style|iframe|object|embed|form)[\s\S]*?<\/\1>/gi,'').replace(/<(script|iframe|object|embed|meta|link|base)[^>]*>/gi,'').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,'').replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi,'$1="#"');
 // Zoho sends names and addresses HTML-escaped (sometimes twice), e.g. &amp;lt;a@b.com&amp;gt;.
 const unesc=(v?:string)=>{let x=v??'';for(let i=0;i<2;i++)x=x.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&');return x;};
+// File type from its name, so pictures, videos and PDFs can be shown in the app.
+const types:Record<string,string>={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',heic:'image/heic',svg:'image/svg+xml',mp4:'video/mp4',mov:'video/quicktime',webm:'video/webm',m4v:'video/mp4',
+ mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',pdf:'application/pdf',txt:'text/plain',csv:'text/csv',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+ xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',zip:'application/zip'};
+const mimeOf=(n:string)=>types[(n.split('.').pop()??'').toLowerCase()]??'application/octet-stream';
+// Shown inside the app; everything else downloads. SVG and HTML never run in our pages.
+const viewable=/^(image\/(png|jpeg|gif|webp)|video\/(mp4|webm|quicktime)|audio\/|application\/pdf|text\/plain)/;
 const list=(s:string)=>s.split(/[,;]/).map(x=>x.trim()).filter(Boolean).join(',');
 
 export async function POST(request:Request){
@@ -44,7 +53,10 @@ export async function POST(request:Request){
  try{
   if(b.action==='folders'){
    const f=await zoho<{folderId:string;folderName:string;folderType:string;path:string;unreadCount?:number}[]>(a,'/folders');
-   return Response.json({folders:f.map(x=>({id:String(x.folderId),name:x.folderName,type:x.folderType,path:x.path,unread:x.unreadCount??0}))});
+   // Unread per folder, asked of Zoho directly (its folder list doesn't always carry the count).
+   const counts=await Promise.all(f.map(x=>['Sent','Drafts','Outbox','Templates','Trash'].includes(x.folderType)?Promise.resolve(0):
+    zoho<Msg[]>(a,`/messages/view?${new URLSearchParams({folderId:String(x.folderId),status:'unread',limit:'200'})}`).then(d=>(d??[]).length).catch(()=>0)));
+   return Response.json({folders:f.map((x,i)=>({id:String(x.folderId),name:x.folderName,type:x.folderType,path:x.path,unread:counts[i]}))});
   }
   if(b.action==='search'){
    const msgs=await zoho<Msg[]>(a,`/messages/search?${new URLSearchParams({searchKey:`entire:${b.q}`,limit:'30',includeto:'true'})}`).catch(()=>[] as Msg[]);
@@ -71,8 +83,32 @@ export async function POST(request:Request){
     zoho<{attachments?:{attachmentId:string;attachmentName:string;attachmentSize:number}[]}>(a,`${base}/attachmentinfo`).catch(()=>({attachments:[]})),
    ]);
    void zoho(a,'/updatemessage',{method:'PUT',json:{mode:'markAsRead',messageId:[b.messageId]}}).catch(()=>0);
-   return Response.json({html:content?.content??'',subject:unesc(details?.subject),from:unesc(details?.sender),fromAddress:unesc(details?.fromAddress),to:unesc(details?.toAddress),cc:unesc(details?.ccAddress),replyTo:unesc(details?.replyTo),
-    at:Number(details?.receivedTime)||0,files:(att?.attachments??[]).map(x=>({id:String(x.attachmentId),name:x.attachmentName,size:Number(x.attachmentSize)||0}))});
+   // Pictures pasted into an email live behind Zoho's login: fetch them and put them in the email itself.
+   let html=content?.content??'';const cids=[...new Set([...html.matchAll(/src=["'](\/mail\/ImageDisplay[^"']*)["']/gi)].map(m=>m[1]))].slice(0,20);let budget=4*1024*1024;
+   for(const src of cids){const cid=new URL(src.replace(/&amp;/g,'&'),'https://x').searchParams.get('cid');if(!cid)continue;
+    try{const res=await zoho<Response>(a,`${base}/inline?contentId=${encodeURIComponent(cid)}`,{raw:true});const buf=Buffer.from(await res.arrayBuffer());if(buf.length>budget)continue;budget-=buf.length;
+     const type=buf[0]===0x89?'image/png':buf[0]===0x47?'image/gif':buf.subarray(8,12).toString()==='WEBP'?'image/webp':'image/jpeg';
+     html=html.split(src).join(`data:${type};base64,${buf.toString('base64')}`);}catch{/* leave it */}}
+   return Response.json({html,subject:unesc(details?.subject),from:unesc(details?.sender),fromAddress:unesc(details?.fromAddress),to:unesc(details?.toAddress),cc:unesc(details?.ccAddress),replyTo:unesc(details?.replyTo),
+    at:Number(details?.receivedTime)||0,files:(att?.attachments??[]).map(x=>({id:String(x.attachmentId),name:x.attachmentName,size:Number(x.attachmentSize)||0,type:mimeOf(x.attachmentName)}))});
+  }
+  if(b.action==='move'){
+   // Archive, delete (to Trash) or back to the Inbox.
+   const fs=await zoho<{folderId:string;folderType:string}[]>(a,'/folders');
+   const dest=fs.find(x=>x.folderType===(b.to==='archive'?'Archive':b.to==='trash'?'Trash':'Inbox'));
+   if(!dest)return fail(b.to==='archive'?'Your mailbox has no Archive folder.':'Folder not found.');
+   await zoho(a,'/updatemessage',{method:'PUT',json:{mode:'moveMessage',messageId:b.messageIds,destfolderId:String(dest.folderId)}});
+   return Response.json({ok:true});
+  }
+  if(b.action==='save_file'){
+   // Copy an attachment into the person's Drive or the team Drive.
+   const res=await zoho<Response>(a,`/folders/${b.folderId}/messages/${b.messageId}/attachments/${b.attachmentId}`,{raw:true});
+   const buf=new Uint8Array(await res.arrayBuffer());if(buf.length>200*1024*1024)return fail('That file is too big to copy. Download it instead.');
+   const name=b.name.replace(/[^\w.\- ]+/g,'').slice(-120)||'file',type=mimeOf(name);
+   const key=await putPrivate(`zarn/personal/${me.user_id}/${crypto.randomUUID()}-${name.replace(/\s+/g,'-')}`,buf,type,name);
+   const {error}=await me.db.from('zarn_files').insert({id:crypto.randomUUID(),owner_id:me.user_id,name,size:buf.length,type,key,drive:b.drive,folder_id:null,lead_id:null});
+   if(error){await deleteFile(key).catch(()=>{});return fail('Could not save it to Drive.');}
+   return Response.json({ok:true});
   }
   if(b.action==='link_sign'){
    const key=`private/zarn/mail/${crypto.randomUUID()}/${b.name.replace(/[^\w.-]+/g,'_').slice(-120)||'file'}`;
@@ -135,7 +171,7 @@ export async function GET(request:Request){
  const a:MailAccount|null=await getAccount(me.user_id);if(!a)return fail('Connect Zoho Mail first.',409);
  try{
   const r=await zoho<Response>(a,`/folders/${f}/messages/${m}/attachments/${at}`,{raw:true});
-  const name=(u.get('n')||'attachment').replace(/[\r\n"\\]/g,'').slice(0,200);
-  return new Response(r.body,{headers:{'Content-Type':'application/octet-stream','Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(name)}`,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+  const name=(u.get('n')||'attachment').replace(/[\r\n"\\]/g,'').slice(0,200),type=mimeOf(name),view=u.get('view')==='1'&&viewable.test(type);
+  return new Response(r.body,{headers:{'Content-Type':view?type:'application/octet-stream','Content-Disposition':`${view?'inline':'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
  }catch{return fail('Could not get that file from Zoho.',502);}
 }
