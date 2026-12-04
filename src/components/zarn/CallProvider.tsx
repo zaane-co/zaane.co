@@ -1,6 +1,6 @@
 'use client';
 import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState} from 'react';
-import {Check,Link2,Maximize2,Mic,MicOff,Minimize2,MonitorOff,MonitorUp,Phone,Search,Shrink,UserPlus,Users,Video,VideoOff,Volume2,X} from 'lucide-react';
+import {Check,Link2,Maximize2,Mic,MicOff,Minimize2,MonitorOff,MonitorUp,Phone,Pin,PinOff,PictureInPicture2,Search,Shrink,UserPlus,Users,Video,VideoOff,Volume2,X} from 'lucide-react';
 import {createPortal} from 'react-dom';
 import type {RealtimeChannel} from '@supabase/supabase-js';
 import {useZarn} from './ZarnProvider';
@@ -52,7 +52,7 @@ export default function CallProvider({children}:{children:React.ReactNode}){
  const [pres,setPres]=useState<Record<string,Pres>>({}),[streams,setStreams]=useState<Record<string,MediaStream>>({}),[ringees,setRingees]=useState<Ringee[]>([]);
  const [muted,setMuted]=useState(false),[camOn,setCamOn]=useState(false),[sharing,setSharing]=useState(false),[local,setLocal]=useState<MediaStream|null>(null);
  const [secs,setSecs]=useState(0),[notice,setNotice]=useState(''),[mini,setMini]=useState(false),[fs,setFs]=useState(false),[adding,setAdding]=useState(false);
- const [outs,setOuts]=useState<MediaDeviceInfo[]|null>(null),[outId,setOutId]=useState('');
+ const [outs,setOuts]=useState<MediaDeviceInfo[]|null>(null),[outId,setOutId]=useState(''),[pin,setPin]=useState<string|null>(null),[selfSmall,setSelfSmall]=useState(false),[stale,setStale]=useState<{id:string;kind:string;caller:string}|null>(null);
  const phaseRef=useRef<Phase>('idle'),roomRef=useRef<Room|null>(null),incomingRef=useRef<Room|null>(null),session=useRef('');
  const sig=useRef<RealtimeChannel|null>(null),watch=useRef<RealtimeChannel|null>(null),peers=useRef(new Map<string,Peer>()),ice=useRef<RTCIceServer[]>([]);
  const stream=useRef<MediaStream|null>(null),camTrack=useRef<MediaStreamTrack|null>(null),screenTrack=useRef<MediaStreamTrack|null>(null),mutedRef=useRef(false);
@@ -71,7 +71,8 @@ export default function CallProvider({children}:{children:React.ReactNode}){
   if(watch.current){void db.removeChannel(watch.current);watch.current=null;}
   if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});
   roomRef.current=null;incomingRef.current=null;startedAt.current=0;mutedRef.current=false;joining.current=false;
-  setRoom(null);setIncoming(null);setPres({});setStreams({});setRingees([]);setMuted(false);setCamOn(false);setSharing(false);setLocal(null);setSecs(0);setMini(false);setOuts(null);setAdding(false);go('idle');
+  try{sessionStorage.removeItem('zarn-call');}catch{/* private mode */}
+  setRoom(null);setIncoming(null);setPres({});setStreams({});setRingees([]);setMuted(false);setCamOn(false);setSharing(false);setLocal(null);setSecs(0);setMini(false);setOuts(null);setAdding(false);setPin(null);setSelfSmall(false);go('idle');
   if(msg){setNotice(msg);timers.current.push(setTimeout(()=>setNotice(''),4000));}
  },[db]);
 
@@ -135,7 +136,8 @@ export default function CallProvider({children}:{children:React.ReactNode}){
  // In the call: open the meeting channel, keep my place with a heartbeat, ring out while I'm alone.
  function enter(d:{call_id:string;channel_id:string;video:boolean;kind:string;caller_id:string;ice:RTCIceServer[]}){
   const r:Room={id:d.call_id,channel:d.channel_id,video:d.video,kind:d.kind,caller:d.caller_id};
-  roomRef.current=r;setRoom(r);ice.current=d.ice;session.current=newSession();go('room');showLocal();
+  roomRef.current=r;setRoom(r);ice.current=d.ice;session.current=newSession();go('room');showLocal();setStale(null);
+  try{sessionStorage.setItem('zarn-call',JSON.stringify({id:r.id,kind:r.kind,caller:r.caller}));}catch{/* private mode */}
   const ch=db.channel(`zarn-call-${r.id}`,{config:{broadcast:{self:false},presence:{key:session.current}}});sig.current=ch;
   ch.on('broadcast',{event:'sig'},({payload}:{payload:Sig})=>{void onSig(payload);})
    .on('presence',{event:'sync'},onSync)
@@ -227,6 +229,14 @@ export default function CallProvider({children}:{children:React.ReactNode}){
   return()=>{document.removeEventListener('visibilitychange',check);window.removeEventListener('focus',check);window.removeEventListener('pageshow',check);void db.removeChannel(ch);};
  },[db,me.user_id,showIncoming,cleanup]);
  useEffect(()=>()=>cleanup(),[cleanup]);
+ // After a page reload mid-call the call is still open: offer to rejoin it or end it.
+ useEffect(()=>{let saved:{id:string;kind:string;caller:string}|null=null;try{saved=JSON.parse(sessionStorage.getItem('zarn-call')??'null');}catch{/* ignore */}
+  if(!saved?.id)return;
+  void db.from('zarn_calls').select('status').eq('id',saved.id).maybeSingle().then(({data}:{data:{status:string}|null})=>{
+   if(data&&['ringing','active'].includes(data.status)&&phaseRef.current==='idle')setStale(saved);else{try{sessionStorage.removeItem('zarn-call');}catch{/* ignore */}}});
+ },[db]);
+ async function endStale(){const st=stale;if(!st)return;setStale(null);try{sessionStorage.removeItem('zarn-call');}catch{/* ignore */}
+  await api({action:st.caller===me.user_id?'end':'leave',call_id:st.id}).catch(()=>{});say('Call ended.');}
 
  // Controls.
  function toggleMute(){const m=!mutedRef.current;mutedRef.current=m;setMuted(m);stream.current?.getAudioTracks().forEach(t=>{t.enabled=!m;});announce();}
@@ -251,15 +261,21 @@ export default function CallProvider({children}:{children:React.ReactNode}){
  const chOf=(id:string)=>channels.find(c=>c.id===id);
  const label=(r:Room)=>{const ch=chOf(r.channel);if(r.kind==='direct'){const other=r.caller===me.user_id?ringees.find(x=>x.user_id!==me.user_id)?.user_id:r.caller;return people[other??'']?.display_name??(ch?chTitle(ch):'Call');}return ch?(ch.kind==='dm'?chTitle(ch):`#${chTitle(ch)}`):'Team call';};
  const keys=Object.keys(pres),n=keys.length+1;
- const cols=n<=1?1:n<=4?2:n<=9?3:4;
+ // Spotlight: a pinned tile, or else whoever is sharing their screen, fills the stage; the rest sit in a strip beside it.
+ const spot=pin&&(pin==='me'||keys.includes(pin))?pin:keys.find(k=>pres[k]?.screen)??null;
+ const selfFloat=selfSmall&&keys.length>0&&spot!=='me';
+ const gridN=n-(selfFloat?1:0),cols=gridN<=1?1:gridN<=4?2:gridN<=9?3:4;
  const waiting=ringees.filter(r=>r.status==='ringing'&&r.user_id!==me.user_id&&!keys.some(k=>pres[k]?.user===r.user_id));
  const inCall=new Set([me.user_id,...keys.map(k=>pres[k]!.user)]);
  const lobbyLabel=(l:Lobby)=>{if(l.mode==='join')return <>: <b>join the call</b></>;const ch=chOf(l.channelId);if(!ch)return undefined;const others=ch.kind==='dm'?(ch.dm_key??'').split(',').filter(u=>u&&u!==me.user_id):[];return others.length===1?undefined:<>in <b>{ch.kind==='dm'?chTitle(ch):`#${chTitle(ch)}`}</b></>;};
  const lobbyPeer=(l:Lobby)=>{if(l.mode!=='start')return undefined;const ch=chOf(l.channelId);const others=ch?.kind==='dm'?(ch.dm_key??'').split(',').filter(u=>u&&u!==me.user_id):[];return others.length===1?people[others[0]!]:undefined;};
 
  return <Ctx.Provider value={value}>{children}
-  {lobby&&phase==='idle'&&portal(<CallLobby peer={lobbyPeer(lobby)} label={lobbyLabel(lobby)} action={lobby.mode==='join'?'Join call':'Start call'} me={people[me.user_id]??me} video={lobby.mode==='start'?lobby.video:false} onCancel={()=>setLobby(null)} onStart={r=>void fromLobby(lobby,r)}/>)}
+  {lobby&&phase==='idle'&&portal(<CallLobby peer={lobbyPeer(lobby)} label={lobbyLabel(lobby)} action={lobby.mode==='join'?'Join call':'Start call'} me={people[me.user_id]??me} video={lobby.mode==='start'?lobby.video:false} onCancel={()=>{joining.current=false;setLobby(null);}} onStart={r=>void fromLobby(lobby,r)}/>)}
   {keys.map(k=><PeerAudio key={k} stream={streams[k]??null} sink={outId}/>)}
+  {stale&&phase==='idle'&&!lobby&&portal(<div className="zn-call-back" role="status"><Phone size={15}/><span>You’re still in a call</span>
+   <button type="button" className="zn-btn" onClick={()=>{const id=stale.id;setStale(null);join(id);}}>Rejoin</button>
+   <button type="button" className="zn-btn zn-call-back-end" onClick={()=>void endStale()}>End call</button></div>)}
   {(notice||phase!=='idle')&&portal(<>
   {notice&&<div className="zn-call-toast" role="status">{notice}</div>}
   {phase==='room'&&room&&mini&&<div className="zn-call-mini" role="status">
@@ -284,15 +300,24 @@ export default function CallProvider({children}:{children:React.ReactNode}){
      <button type="button" aria-label={fs?'Exit full screen':'Full screen'} data-tip={fs?'Exit full screen':'Full screen'} onClick={toggleFullscreen}>{fs?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
      <button type="button" aria-label="Minimize call" data-tip="Minimize" onClick={()=>setMini(true)}><Shrink size={16}/></button></span>
    </header>
-   <div className="zn-room-stage is-grid" style={{'--cols':cols} as React.CSSProperties} data-n={n}>
-    <div className="zn-tile is-me">{local?<Vid stream={local} className={sharing?'':'is-mirror'}/>:<Avatar m={people[me.user_id]??me} size={n>4?72:112}/>}
-     <span className="zn-tile-name">{muted&&<MicOff size={12}/>}You{sharing?' (sharing)':''}</span></div>
-    {keys.map(k=>{const p=pres[k]!,m=people[p.user],s=streams[k]??null,v=p.video&&!!s?.getVideoTracks().length;
-     return <div key={k} className={`zn-tile is-peer${p.screen?' is-screen':''}`}>{v?<Vid stream={s}/>:<Avatar m={m} size={n>4?72:112}/>}
-      <span className="zn-tile-name">{p.muted&&<MicOff size={12}/>}{m?.display_name??'Someone'}{p.screen?' (sharing)':''}</span></div>;})}
-    {!keys.length&&<div className="zn-room-waiting">{waiting.length?<><span className="zn-call-mini-faces">{waiting.slice(0,4).map(r=><Avatar key={r.user_id} m={people[r.user_id]} size={28}/>)}</span><span>Ringing <b>{waiting.length===1?people[waiting[0]!.user_id]?.display_name??'them':`${waiting.length} people`}</b></span></>
-     :<><Link2 size={16}/><span>Nobody else is here yet. <button type="button" className="zn-link" onClick={()=>void copyLink()}>Copy the link</button> or <button type="button" className="zn-link" onClick={()=>setAdding(true)}>add people</button>.</span></>}</div>}
-   </div>
+   {(()=>{
+    // One tile: video or avatar, name, and hover tools to pin it (and, for my own tile, to shrink it out of the way).
+    const tile=(k:string,cls='')=>{const mine=k==='me',p=mine?null:pres[k]!,m=mine?(people[me.user_id]??me):people[p!.user],s=mine?local:streams[k]??null;
+     const v=mine?!!local:!!(p!.video&&s?.getVideoTracks().length),screen=mine?sharing:!!p!.screen,big=spot===k;
+     return <div key={k} className={`zn-tile${mine?' is-me':' is-peer'}${screen?' is-screen':''}${cls}`} onDoubleClick={()=>setPin(x=>x===k?null:k)}>
+      {v?<Vid stream={s} className={mine&&!sharing?'is-mirror':''}/>:<Avatar m={m} size={cls?40:n>4?72:112}/>}
+      <span className="zn-tile-name">{(mine?muted:p!.muted)&&<MicOff size={12}/>}{mine?'You':m?.display_name??'Someone'}{screen?' (sharing)':''}</span>
+      <span className="zn-tile-tools">
+       {mine&&keys.length>0&&!big&&<button type="button" aria-label={selfFloat?'Show my tile':'Make my tile small'} data-tip={selfFloat?'Show my tile':'Make me small'} onClick={e=>{e.stopPropagation();setSelfSmall(x=>!x);}}><PictureInPicture2 size={14}/></button>}
+       {keys.length>0&&<button type="button" aria-label={pin===k?'Unpin':'Pin'} data-tip={pin===k?'Unpin':spot===k?'Keep pinned':'Pin to the big screen'} onClick={e=>{e.stopPropagation();setPin(pin===k?null:k);}}>{pin===k?<PinOff size={14}/>:<Pin size={14}/>}</button>}
+      </span></div>;};
+    const others=['me',...keys].filter(k=>k!==spot&&!(k==='me'&&selfFloat));
+    return <div className={`zn-room-stage${spot?' is-spot':' is-grid'}`} style={{'--cols':cols} as React.CSSProperties} data-n={gridN}>
+     {spot?<>{tile(spot,' is-main')}{others.length>0&&<div className="zn-strip">{others.map(k=>tile(k,' is-thumb'))}</div>}</>:others.map(k=>tile(k))}
+     {selfFloat&&tile('me',' is-float')}
+     {!keys.length&&<div className="zn-room-waiting">{waiting.length?<><span className="zn-call-mini-faces">{waiting.slice(0,4).map(r=><Avatar key={r.user_id} m={people[r.user_id]} size={28}/>)}</span><span>Ringing <b>{waiting.length===1?people[waiting[0]!.user_id]?.display_name??'them':`${waiting.length} people`}</b></span></>
+      :<><Link2 size={16}/><span>Nobody else is here yet. <button type="button" className="zn-link" onClick={()=>void copyLink()}>Copy the link</button> or <button type="button" className="zn-link" onClick={()=>setAdding(true)}>add people</button>.</span></>}</div>}
+    </div>;})()}
    {keys.length>0&&waiting.length>0&&<p className="zn-room-ringing">Ringing {waiting.map(r=>people[r.user_id]?.display_name??'someone').join(', ')}</p>}
    <footer className="zn-room-bar">
     <div className="zn-room-ctl">
