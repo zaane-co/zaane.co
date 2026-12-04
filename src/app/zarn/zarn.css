@@ -2828,7 +2828,6 @@ a.zn-act-row:hover{background:var(--z-hover)}
 /* Docs header: the location pill and save state sit centred across the header */
 .zg-head{position:relative}
 .zg-loc{display:inline-flex;align-items:center;gap:10px;min-width:0}
-@media(min-width:1100px){.zg-loc{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:40vw;z-index:1}}
 /* Docs header polish */
 @media(min-width:761px){
  .zg-head{min-height:64px;padding:8px 20px;gap:14px;border-bottom:1px solid var(--z-border);margin-bottom:8px}
@@ -4158,3 +4157,26 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zg-page hr.zg-break::after{content:'Page break';position:absolute;left:50%;top:-9px;transform:translateX(-50%);padding:0 8px;background:#fff;color:#6b7280;font:600 11px Inter,Arial,sans-serif}
 .zg-page hr.zg-break.ProseMirror-selectednode{border-top-color:#2563eb}
 @media print{.zg-pgap{display:none!important}.zg-page.is-paged{background:#fff!important}.zg-page hr.zg-break{border:0;margin:0;break-after:page}.zg-page hr.zg-break::after{display:none}}
+
+/* PowerPoint preview: slides stacked on a grey desk, like a slide sorter */
+.zn-doc-pptx{flex:1;min-width:0;overflow:auto;background:#e9e9ec;position:relative}
+.zn-doc-pptx>.zn-doc-none{position:absolute;inset:0}
+.zn-doc-slides{padding:16px;display:flex;justify-content:center}
+.zn-doc-slides .pptx-preview-wrapper{background:transparent!important;height:auto!important;overflow:visible!important}
+.zn-doc-slides .pptx-preview-slide-wrapper{margin:0 auto 16px!important;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.zmf-pptx{align-self:stretch;flex:1;display:flex;min-width:0;border-radius:10px;overflow:hidden;margin:0 56px}
+
+/* Doc header: the folder path sits after the menus and shrinks, so it never covers File or Edit */
+.zg-meta{min-width:0}.zg-row{min-width:0}
+@media(min-width:761px){.zg-row{display:contents}.zg-title{order:1;flex:0 1 auto}.zg-meta>.zg-menus{order:2}.zg-loc{order:3;flex:0 1 auto;min-width:0;max-width:100%}.zg-loc .zg-where{min-width:0;overflow:hidden;flex:0 1 auto}.zg-loc .zg-state{flex:none}}
+@media(min-width:761px) and (max-width:1280px){.zg-loc .zg-where{display:none}.zg-loc{border:0;background:none}.zg-loc .zg-state{border-left:0}}
+/* Phones: keep the menus (File holds Download) on their own line under the title */
+@media(max-width:760px){
+ .zg-head{min-height:0;padding-top:8px;padding-bottom:4px}
+ .zg-menus{display:flex;position:relative;margin-left:-8px}
+ .zg-menu{position:static}
+ .zg-menu>button{height:30px;padding:0 9px;font-size:14px;color:var(--z-muted)}
+ .zg-drop{left:0;right:auto;width:min(300px,calc(100vw - 80px));min-width:0}
+ .zg-loc .zg-where{display:none}
+ .zg-loc .zg-state{font-size:12px}
+}

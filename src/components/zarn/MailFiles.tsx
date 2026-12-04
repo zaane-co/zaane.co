@@ -1,10 +1,11 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useCallback,useEffect,useState} from 'react';
+import {PptxView} from './DocViewer';
 import {ChevronLeft,ChevronRight,Download,FileArchive,FileSpreadsheet,FileText,HardDrive,Music,Paperclip,Users,X} from 'lucide-react';
 
 export type MailFile={id:string;name:string;size:number;type:string};
 const size=(b:number)=>b<1024*1024?`${Math.max(1,Math.round(b/1024))} KB`:`${(b/1024/1024).toFixed(1)} MB`;
-const kind=(t:string)=>/^image\/(png|jpeg|gif|webp)/.test(t)?'image':/^video\/(mp4|webm|quicktime)/.test(t)?'video':t.startsWith('audio/')?'audio':t==='application/pdf'?'pdf':t==='text/plain'?'text':'file';
+const kind=(t:string)=>/^image\/(png|jpeg|gif|webp)/.test(t)?'image':/^video\/(mp4|webm|quicktime)/.test(t)?'video':t.startsWith('audio/')?'audio':t==='application/pdf'?'pdf':t==='text/plain'?'text':/presentationml/.test(t)?'pptx':'file';
 const icon=(t:string)=>/sheet|excel|csv/.test(t)?<FileSpreadsheet size={22}/>:/zip/.test(t)?<FileArchive size={22}/>:t.startsWith('audio/')?<Music size={22}/>:/pdf|word|text|presentation/.test(t)?<FileText size={22}/>:<Paperclip size={22}/>;
 
 // An email's attachments: pictures and videos show as previews, everything opens in the app, and any file can be saved to Drive.
@@ -21,7 +22,8 @@ export default function MailFiles({files,folderId,messageId}:{files:MailFile[];f
 
 function Viewer({files,at,url,folderId,messageId,onMove,onClose}:{files:MailFile[];at:number;url:(f:MailFile,view?:boolean)=>string;folderId:string;messageId:string;onMove:(i:number)=>void;onClose:()=>void}){
  const f=files[at]!,k=kind(f.type);
- const [busy,setBusy]=useState<''|'my'|'team'>(''),[saved,setSaved]=useState<Record<string,string>>({});
+ const [busy,setBusy]=useState<''|'my'|'team'>(''),[saved,setSaved]=useState<Record<string,string>>({}),[bad,setBad]=useState('');
+ const failed=useCallback(()=>setBad(f.id),[f.id]);
  useEffect(()=>{const h=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose();else if(e.key==='ArrowRight'&&at<files.length-1)onMove(at+1);else if(e.key==='ArrowLeft'&&at>0)onMove(at-1);};window.addEventListener('keydown',h);return()=>window.removeEventListener('keydown',h);},[at,files.length,onClose,onMove]);
  async function save(drive:'my'|'team'){setBusy(drive);
   const r=await fetch('/api/zarn/mail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_file',folderId,messageId,attachmentId:f.id,name:f.name,drive})});
@@ -38,6 +40,7 @@ function Viewer({files,at,url,folderId,messageId,onMove,onClose}:{files:MailFile
   <div className="zmf-stage" onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
    {at>0&&<button type="button" className="zmf-nav is-prev" aria-label="Previous file" onClick={()=>onMove(at-1)}><ChevronLeft size={22}/></button>}
    {k==='image'?<img src={url(f,true)} alt={f.name}/>:k==='video'?<video key={f.id} src={url(f,true)} controls autoPlay playsInline/>:k==='audio'?<audio key={f.id} src={url(f,true)} controls autoPlay/>
+    :k==='pptx'&&bad!==f.id?<div className="zmf-pptx"><PptxView key={f.id} src={url(f)} onError={failed}/></div>
     :k==='pdf'||k==='text'?<iframe title={f.name} src={url(f,true)}/>:<div className="zmf-none">{icon(f.type)}<p>No preview for this kind of file.</p><a className="zn-btn is-primary" href={url(f)}><Download size={15}/>Download</a></div>}
    {at<files.length-1&&<button type="button" className="zmf-nav is-next" aria-label="Next file" onClick={()=>onMove(at+1)}><ChevronRight size={22}/></button>}
   </div>
