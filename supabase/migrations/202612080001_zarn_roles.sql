@@ -21,8 +21,8 @@ create index zarn_member_roles_role on public.zarn_member_roles (role_id);
 
 alter table public.zarn_roles enable row level security;
 alter table public.zarn_member_roles enable row level security;
-create policy read_all on public.zarn_roles for select to authenticated using (public.is_zarn_member());
-create policy read_all on public.zarn_member_roles for select to authenticated using (public.is_zarn_member());
+create policy read_all on public.zarn_roles for select to authenticated using (private.zarn_is_team_member());
+create policy read_all on public.zarn_member_roles for select to authenticated using (private.zarn_is_team_member());
 -- No write policies: admins change roles through the server.
 
 alter table public.zarn_tasks add column role_id uuid references public.zarn_roles(id) on delete set null;
