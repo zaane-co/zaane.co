@@ -4,7 +4,7 @@ import {useAdminTheme,writeTheme} from '@/lib/admin-theme';
 import TipLayer from '@/components/admin/TipLayer';
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
-import {ArrowLeft,Building2,Settings2,Hash,MessagesSquare,Bell,BookOpen,Briefcase,ChevronDown,ChevronsLeft,ChevronsRight,ExternalLink,FileText,FolderDown,Images,Inbox,LayoutDashboard,LogOut,Mail,Menu,Moon,PanelsTopLeft,Quote,Receipt,Search,Send,Settings,ShieldCheck,Sun,UserRound,Users,X,type LucideIcon} from 'lucide-react';
+import {ArrowLeft,BadgeCheck,Building2,Settings2,Hash,MessagesSquare,Bell,BookOpen,Briefcase,ChevronDown,ChevronsLeft,ChevronsRight,ExternalLink,FileText,FolderDown,Images,Inbox,LayoutDashboard,LogOut,Mail,Menu,Moon,PanelsTopLeft,Quote,Receipt,Search,Send,Settings,ShieldCheck,Sun,UserRound,Users,X,type LucideIcon} from 'lucide-react';
 
 type User={name:string;email:string;role:string};
 type Item={label:string;href:string;icon:LucideIcon;key?:string;children?:{label:string;href:string;key:string}[]};
@@ -40,7 +40,7 @@ const groups:{label:string;items:Item[]}[]=[
 
 // ZARN admin (behind the Studio/ZARN switcher).
 const zarnGroups:{label:string;items:Item[]}[]=[
- {label:'ZARN',items:[{label:'Members',href:'/zarn/admin',icon:Users},{label:'Channels',href:'/zarn/admin/channels',icon:Hash},{label:'Workspace',href:'/zarn/admin/workspace',icon:Building2}]},
+ {label:'ZARN',items:[{label:'Members',href:'/zarn/admin',icon:Users},{label:'Channels',href:'/zarn/admin/channels',icon:Hash},{label:'Roles',href:'/zarn/admin/roles',icon:BadgeCheck},{label:'Workspace',href:'/zarn/admin/workspace',icon:Building2}]},
 ];
 
 async function signOut(){const to=window.location.pathname.startsWith('/zarn')?'/zarn/login':'/admin/login';try{await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});}finally{window.location.assign(to);}}

@@ -13,6 +13,7 @@ export type ZEvent={table:'zarn_messages';type:'INSERT'|'UPDATE'|'DELETE';row:ZM
 type Unread=Record<string,{unread:number;mentions:number}>;
 export type ZProject={id:string;name:string;description:string;color:string;lead_id:string|null;brief:string;created_by:string|null;created_at:string;group_id:string|null;archived_at:string|null;about?:Record<string,unknown>};
 export type ZProjectGroup={id:string;name:string;color:string;position:number;created_by:string|null};
+export type ZRole={id:string;name:string;color:string;task_types:string[];position:number};
 export type ZStatus={key:string;label:string;color:string;position:number;builtin:boolean;created_by:string|null};
 const DEFAULT_STATUSES:ZStatus[]=[{key:'todo',label:'To-do',color:'#71717a',position:0,builtin:true,created_by:null},{key:'in_progress',label:'On progress',color:'#2563eb',position:1,builtin:true,created_by:null},{key:'in_review',label:'In review',color:'#d97706',position:2,builtin:true,created_by:null},{key:'done',label:'Done',color:'#16a34a',position:3,builtin:true,created_by:null}];
 export type TodoStatus='todo'|'in_progress'|'done';
@@ -27,7 +28,7 @@ type Ctx={
  db:ReturnType<typeof browserClient>;reload:()=>Promise<void>;markRead:(channelId:string)=>void;subscribe:(fn:(e:ZEvent)=>void)=>()=>void;
  active:string|null;setActive:(id:string|null)=>void;title:(c:ZChannel)=>string;lead:(id:string)=>ZLead|undefined;loadLead:(id:string,force?:boolean)=>void;
  openDm:(ids:string[])=>Promise<void>;notifyOn:boolean;enableNotify:()=>void;away:boolean;setAway:(v:boolean)=>void;emit:(e:ZEvent)=>void;
- projects:ZProject[]|null;projectGroups:ZProjectGroup[];reloadProjects:()=>Promise<void>;setActiveThread:(id:string|null)=>void;taskStatuses:ZStatus[];reloadStatuses:()=>Promise<void>;dueTasks:number;refreshDue:()=>Promise<void>;
+ projects:ZProject[]|null;projectGroups:ZProjectGroup[];reloadProjects:()=>Promise<void>;setActiveThread:(id:string|null)=>void;taskStatuses:ZStatus[];reloadStatuses:()=>Promise<void>;roles:ZRole[];roleMembers:Record<string,string[]>;rolesOf:(userId:string)=>ZRole[];dueTasks:number;refreshDue:()=>Promise<void>;
  todos:ZTodo[]|null;saved:Record<string,string>;toggleSaved:(m:{id:string;channel_id:string})=>Promise<void>;addTodo:(fields:TodoFields&{body:string})=>Promise<void>;updateTodo:(id:string,patch:TodoFields)=>Promise<void>;removeTodo:(id:string)=>Promise<void>;
 };
 const ZarnCtx=createContext<Ctx|null>(null);
@@ -220,6 +221,13 @@ export default function ZarnProvider({me,initial,children}:{me:Me;initial:{membe
  const reloadStatuses=useCallback(async()=>{const {data}=await db.from('zarn_task_statuses').select('key,label,color,position,builtin,created_by').order('position');if(data?.length)setTaskStatuses(data as ZStatus[]);},[db]);
  // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after the fetch resolves, not synchronously
  useEffect(()=>{void reloadStatuses();const ch=db.channel('zarn-statuses').on('postgres_changes',{event:'*',schema:'public',table:'zarn_task_statuses'},()=>{void reloadStatuses();}).subscribe();return()=>{void db.removeChannel(ch);};},[db,reloadStatuses]);
+ // Operational roles (Developer, HR ...) and who holds them. Admins change them; everyone reads.
+ const [roles,setRoles]=useState<ZRole[]>([]),[roleLinks,setRoleLinks]=useState<{user_id:string;role_id:string}[]>([]);
+ const reloadRoles=useCallback(async()=>{const [{data:r},{data:l}]=await Promise.all([db.from('zarn_roles').select('id,name,color,task_types,position').order('position'),db.from('zarn_member_roles').select('user_id,role_id')]);setRoles((r??[]) as ZRole[]);setRoleLinks((l??[]) as {user_id:string;role_id:string}[]);},[db]);
+ // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after the fetch resolves, not synchronously
+ useEffect(()=>{void reloadRoles();const ch=db.channel('zarn-roles').on('postgres_changes',{event:'*',schema:'public',table:'zarn_roles'},()=>{void reloadRoles();}).on('postgres_changes',{event:'*',schema:'public',table:'zarn_member_roles'},()=>{void reloadRoles();}).subscribe();return()=>{void db.removeChannel(ch);};},[db,reloadRoles]);
+ const roleMembers=useMemo(()=>{const m:Record<string,string[]>={};for(const l of roleLinks)(m[l.role_id]??=[]).push(l.user_id);return m;},[roleLinks]);
+ const rolesOf=useCallback((userId:string)=>{const ids=new Set(roleLinks.filter(l=>l.user_id===userId).map(l=>l.role_id));return roles.filter(r=>ids.has(r.id));},[roleLinks,roles]);
  const [projectGroups,setProjectGroups]=useState<ZProjectGroup[]>([]);
  const reloadProjects=useCallback(async()=>{const [{data},{data:g}]=await Promise.all([db.from('zarn_projects').select('id,name,description,color,lead_id,brief,created_by,created_at,group_id,archived_at').order('created_at'),db.from('zarn_project_groups').select('id,name,color,position,created_by').order('position')]);setProjects((data??[]) as ZProject[]);setProjectGroups((g??[]) as ZProjectGroup[]);},[db]);
  useEffect(()=>{if(me.account_type!=='guest')void reloadProjects();else setProjects([]);},[reloadProjects,me.account_type]);
@@ -263,7 +271,7 @@ export default function ZarnProvider({me,initial,children}:{me:Me;initial:{membe
 
  // Local echo: your own messages and reactions show instantly; the realtime copy is de-duplicated by id.
  const emit=useCallback((e:ZEvent)=>{listeners.current.forEach(fn=>fn(e));},[]);
- const value=useMemo<Ctx>(()=>({invites,reloadInvites,me,people,members,channels,membership,unread,online,db,reload,markRead,subscribe,active,setActive,title,lead:id=>leads[id],loadLead,openDm,notifyOn,enableNotify,away,setAway,emit,projects,projectGroups,reloadProjects,setActiveThread,taskStatuses,reloadStatuses,dueTasks,refreshDue,todos,saved,toggleSaved,addTodo,updateTodo,removeTodo}),
-  [invites,reloadInvites,me,people,members,channels,membership,unread,online,db,reload,markRead,subscribe,active,title,leads,loadLead,openDm,notifyOn,enableNotify,away,setAway,emit,projects,projectGroups,reloadProjects,setActiveThread,taskStatuses,reloadStatuses,dueTasks,refreshDue,todos,saved,toggleSaved,addTodo,updateTodo,removeTodo]);
+ const value=useMemo<Ctx>(()=>({invites,reloadInvites,me,people,members,channels,membership,unread,online,db,reload,markRead,subscribe,active,setActive,title,lead:id=>leads[id],loadLead,openDm,notifyOn,enableNotify,away,setAway,emit,projects,projectGroups,reloadProjects,setActiveThread,taskStatuses,reloadStatuses,roles,roleMembers,rolesOf,dueTasks,refreshDue,todos,saved,toggleSaved,addTodo,updateTodo,removeTodo}),
+  [invites,reloadInvites,me,people,members,channels,membership,unread,online,db,reload,markRead,subscribe,active,title,leads,loadLead,openDm,notifyOn,enableNotify,away,setAway,emit,projects,projectGroups,reloadProjects,setActiveThread,taskStatuses,reloadStatuses,roles,roleMembers,rolesOf,dueTasks,refreshDue,todos,saved,toggleSaved,addTodo,updateTodo,removeTodo]);
  return <ZarnCtx.Provider value={value}>{children}</ZarnCtx.Provider>;
 }

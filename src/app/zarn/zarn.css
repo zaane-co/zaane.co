@@ -4180,3 +4180,5 @@ a.zno-chip:hover{background:var(--z-hover)}
  .zg-loc .zg-where{display:none}
  .zg-loc .zg-state{font-size:12px}
 }
+.zn-sub{display:block;margin-top:4px;font-size:12px;font-weight:400;color:var(--z-faint)}.zp-role{margin-left:4px}
+.zn-prof-roles{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0}

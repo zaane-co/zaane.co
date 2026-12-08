@@ -6,6 +6,7 @@ import Dropdown from '@/components/ui/Dropdown';
 import {Modal} from './Dialogs';
 import AssigneePicker from './AssigneePicker';
 import {useZarn} from './ZarnProvider';
+import {RoleDropdown,useRolePeople} from './RolePick';
 import {splitNote,stripMarkers,type Note} from '@/lib/zarn-notes';
 
 type Priority='low'|'medium'|'high';
@@ -19,7 +20,7 @@ export default function NoteToTask({note,onClose}:{note:Note;onClose:()=>void}){
  const first=(title.trim()||lines[0]||'Task from a note'),rest=title.trim()?body.trim():lines.slice(1).join('\n');
  const [name,setName]=useState(first.length>120?`${first.slice(0,117)}…`:first),[description,setDescription]=useState(rest.slice(0,4000));
  const [status,setStatus]=useState('todo'),[priority,setPriority]=useState<Priority>('medium'),[due,setDue]=useState('');
- const [projectId,setProjectId]=useState(note.project_id??''),[assignees,setAssignees]=useState<string[]>([me.user_id]);
+ const [projectId,setProjectId]=useState(note.project_id??''),[assignees,setAssignees]=useState<string[]>([me.user_id]),[roleId,setRoleId]=useState(''),rolePeople=useRolePeople();
  const [scoped,setScoped]=useState<{key:string;ids:string[]}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState(false);
 
  // Who can be assigned: the project's members, or the whole team for a task with no project.
@@ -37,7 +38,7 @@ export default function NoteToTask({note,onClose}:{note:Note;onClose:()=>void}){
   setBusy(true);setError('');
   try{
    const pid=projectId||null;
-   const {data,error:err}=await db.from('zarn_tasks').insert({title:name.trim(),description:description.slice(0,4000),status,priority,due_at:due||null,project_id:pid,lead_id:note.lead_id,created_by:me.user_id,position:Date.now()/1000}).select('id').single();
+   const {data,error:err}=await db.from('zarn_tasks').insert({title:name.trim(),description:description.slice(0,4000),status,priority,due_at:due||null,project_id:pid,lead_id:note.lead_id,role_id:roleId||null,created_by:me.user_id,position:Date.now()/1000}).select('id').single();
    if(err||!data)throw err;
    if(assignees.length){const {error:e2}=await db.from('zarn_task_assignees').insert(assignees.map(u=>({task_id:(data as {id:string}).id,user_id:u,project_id:pid})));if(e2)throw e2;}
    void refreshDue();setDone(true);
@@ -60,6 +61,7 @@ export default function NoteToTask({note,onClose}:{note:Note;onClose:()=>void}){
    <div className="zn-label">Priority<Dropdown label="Priority" value={priority} onChange={v=>setPriority(v as Priority)} options={priorities.map(p=>({value:p.key,label:p.label}))}/></div>
    <label className="zn-label">Due date<input type="date" className="zn-input" value={due} onChange={e=>setDue(e.target.value)}/></label>
   </div>
+  <div className="zn-label">Role<RoleDropdown value={roleId} onChange={v=>{setRoleId(v);const who=v?rolePeople(v,candidates).filter(u=>candidates.includes(u)):[];if(who.length)setAssignees(who);}}/><small className="zn-sub">The people with this role are added as assignees. You can change them below.</small></div>
   <div className="zn-label">Assign to<AssigneePicker candidates={candidates} value={assignees} onToggle={u=>setAssignees(a=>a.includes(u)?a.filter(x=>x!==u):[...a,u])}/></div>
   {error&&<p className="zn-error" role="alert">{error}</p>}
   <div className="zn-modal-foot"><button type="button" className="zn-btn" onClick={onClose}>Cancel</button><button className="zn-btn is-primary" disabled={busy}>{busy?'Adding…':'Add task'}</button></div>

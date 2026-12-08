@@ -9,7 +9,7 @@ import {Modal,squareCrop} from './Dialogs';
 type Edit=null|'profile'|'contact'|'about';
 // Someone's profile (Slack-style): photo, who they are, how to reach them, and about them. Your own has Edit links on each part.
 export default function ProfileSheet({userId,onClose,onEdit,onLeave}:{userId:string;onClose:()=>void;onEdit:()=>void;onLeave?:()=>void}){
- const {people,me,online,db,openDm}=useZarn();
+ const {people,me,online,db,openDm,rolesOf}=useZarn();
  const p=people[userId],isMe=userId===me.user_id,guestViewer=me.account_type==='guest';
  const [em,setEm]=useState<ZEmergency|null>(null),[busy,setBusy]=useState(false),[edit,setEdit]=useState<Edit>(null);
  useEffect(()=>{if(!guestViewer)void db.from('zarn_emergency').select('*').eq('user_id',userId).maybeSingle().then(({data}:{data:ZEmergency|null})=>setEm(data));},[db,userId,guestViewer]);
@@ -31,6 +31,7 @@ export default function ProfileSheet({userId,onClose,onEdit,onLeave}:{userId:str
    <p className={`zn-prof-line${on?' is-on':''}`}><i/>{on?'Active':seen?`Last seen ${seen.toLocaleDateString()===new Date().toLocaleDateString()?'today':seen.toLocaleDateString('en-GB',{day:'numeric',month:'short'})} at ${seen.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:'Away'}</p>
    <p className="zn-prof-line"><Clock size={15}/>{local} local time</p>
    {st&&<p className="zn-prof-line"><span>{st.emoji}</span>{st.text}</p>}
+   {rolesOf(p.user_id).length>0&&<p className="zn-prof-roles">{rolesOf(p.user_id).map(r=>(<span key={r.id} className="zp-pill" style={{background:r.color}}>{r.name}</span>))}</p>}
    </div>
    <div className="zn-prof-actions">
     {isMe?<button type="button" className="zn-btn" onClick={onEdit}><Smile size={15}/>{st?'Update status':'Set a status'}</button>

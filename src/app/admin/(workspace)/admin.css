@@ -752,3 +752,18 @@
 .za-chan-chips label.is-on{background:var(--accent);border-color:var(--accent);color:#fff}
 .za-chan-chips input{position:absolute;opacity:0;pointer-events:none}
 .za-chan-chips label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ZARN admin > Roles */
+.zr-form{display:flex;flex-direction:column;gap:14px;padding:18px 20px;margin-bottom:16px;overflow:visible}
+.zr-swatches{display:flex;gap:8px;flex-wrap:wrap}.zr-swatches button{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer}.zr-swatches button.is-on{outline:2px solid var(--a-fg);outline-offset:2px}
+.zr-hint{font-size:12.5px;color:var(--a-muted);margin:0}
+.zr-actions{display:flex;justify-content:flex-end;gap:8px}
+.zr-list{display:flex;flex-direction:column;gap:10px}
+.zr-row{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:14px 18px;overflow:visible}
+.zr-dot{width:12px;height:12px;border-radius:50%;flex:none}
+.zr-main{flex:1;min-width:200px;display:flex;flex-direction:column;gap:3px}.zr-main b{font-size:14.5px}.zr-main>span{font-size:12.5px;color:var(--a-muted)}
+.zr-types{display:flex;gap:6px;flex-wrap:wrap}.zr-types em{font-style:normal;font-size:11.5px;padding:2px 8px;border-radius:999px;border:1px solid var(--a-border);color:var(--a-muted)}
+.zr-btns{display:flex;gap:6px}.zr-btns .za-btn{height:34px;padding:0 12px}
+.zr-people{flex-basis:100%;border-top:1px solid var(--a-border);padding-top:12px;display:flex;flex-direction:column;gap:10px}.zr-people p{margin:0;font-size:13px}
+.zr-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;max-height:260px;overflow-y:auto}
+.zr-pick label{display:flex;align-items:center;gap:9px;padding:7px 10px;border:1px solid var(--a-border);border-radius:9px;cursor:pointer;font-size:13px}.zr-pick small{display:block;color:var(--a-muted);font-size:11.5px}
