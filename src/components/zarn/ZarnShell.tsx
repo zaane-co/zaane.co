@@ -182,7 +182,8 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
         {!guest&&link('/zarn/notes',<StickyNote size={18} strokeWidth={1.75}/>,'Notes')}
  {link('/zarn/people',<BookUser size={18} strokeWidth={1.75}/>,'Directories')}</>)}
       {section('tasks','Tasks',<>
-       {link('/zarn/todos',<ListChecks size={18} strokeWidth={1.75}/>,'To-dos',z.dueTasks)}</>)}
+       {link('/zarn/todos',<ListChecks size={18} strokeWidth={1.75}/>,'To-dos',z.dueTasks)}
+       {!guest&&(me.zarnAdmin||z.rolesOf(me.user_id).some(r=>r.oversight))&&link('/zarn/team',<Users size={18} strokeWidth={1.75}/>,'Team progress')}</>)}
       {starred.length>0&&section('starred','Starred',starred.map(c=><ChannelRow key={c.id} c={c}/>))}
       <Invites/>
       {section('channels','Channels',<>{rooms.map(c=><ChannelRow key={c.id} c={c}/>)}{!guest&&<button type="button" className="zn-nav-item is-muted" onClick={()=>setDialog('browse')}><Plus size={15}/><span>Browse channels</span></button>}</>,canCreate?()=>setDialog('channel'):undefined)}

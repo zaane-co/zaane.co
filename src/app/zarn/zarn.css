@@ -4182,3 +4182,24 @@ a.zno-chip:hover{background:var(--z-hover)}
 }
 .zn-sub{display:block;margin-top:4px;font-size:12px;font-weight:400;color:var(--z-faint)}.zp-role{margin-left:4px}
 .zn-prof-roles{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0}
+
+/* Team progress: one folder per person, read only. */
+.ztp{padding:4px 2px 40px;overflow-y:auto}
+.ztp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;align-items:start}
+.ztp-folder{background:var(--z-panel);border:1px solid var(--z-border);border-radius:16px;overflow:hidden}
+.ztp-folder.is-open{grid-column:1/-1}
+.ztp-head{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;text-align:left;color:var(--z-fg)}
+.ztp-who{flex:1;min-width:0;display:flex;flex-direction:column}.ztp-who b{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ztp-who small{font-size:12px;color:var(--z-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ztp-none{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--z-panel-2);color:var(--z-muted)}
+.ztp-chev{color:var(--z-muted);transition:transform .15s}.ztp-folder.is-open .ztp-chev{transform:rotate(180deg)}
+.ztp-bar{height:5px;margin:0 16px;border-radius:999px;background:var(--z-panel-2);overflow:hidden}.ztp-bar i{display:block;height:100%;background:#16a34a;border-radius:inherit}
+.ztp-counts{display:flex;flex-wrap:wrap;gap:6px 14px;padding:10px 16px 14px;font-size:12.5px;color:var(--z-muted)}
+.ztp-counts span{display:inline-flex;align-items:center;gap:5px}.ztp-counts b{color:var(--z-fg)}.ztp-counts i{width:8px;height:8px;border-radius:50%}
+.ztp-overdue,.ztp-overdue b{color:#ef4444!important;font-weight:600}
+.ztp-list{list-style:none;margin:0;padding:4px 8px 10px;border-top:1px solid var(--z-border)}
+.ztp-list li{display:flex;align-items:center;gap:10px;padding:2px 0}
+.ztp-list a{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding:9px 8px;border-radius:10px;color:var(--z-fg);text-decoration:none}.ztp-list a:hover{background:var(--z-hover)}
+.ztp-list b{font-size:13.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis}.ztp-list b.is-done{color:var(--z-muted);text-decoration:line-through}
+.ztp-list small{font-size:12px;color:var(--z-muted)}
+.ztp-tags{display:flex;gap:4px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:760px){.ztp-grid{grid-template-columns:1fr}.ztp-list li{flex-direction:column;align-items:stretch;gap:0}.ztp-tags{justify-content:flex-start;padding:0 8px 8px}}

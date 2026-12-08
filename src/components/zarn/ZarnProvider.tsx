@@ -13,7 +13,7 @@ export type ZEvent={table:'zarn_messages';type:'INSERT'|'UPDATE'|'DELETE';row:ZM
 type Unread=Record<string,{unread:number;mentions:number}>;
 export type ZProject={id:string;name:string;description:string;color:string;lead_id:string|null;brief:string;created_by:string|null;created_at:string;group_id:string|null;archived_at:string|null;about?:Record<string,unknown>};
 export type ZProjectGroup={id:string;name:string;color:string;position:number;created_by:string|null};
-export type ZRole={id:string;name:string;color:string;task_types:string[];position:number};
+export type ZRole={id:string;name:string;color:string;task_types:string[];position:number;oversight:boolean};
 export type ZStatus={key:string;label:string;color:string;position:number;builtin:boolean;created_by:string|null};
 const DEFAULT_STATUSES:ZStatus[]=[{key:'todo',label:'To-do',color:'#71717a',position:0,builtin:true,created_by:null},{key:'in_progress',label:'On progress',color:'#2563eb',position:1,builtin:true,created_by:null},{key:'in_review',label:'In review',color:'#d97706',position:2,builtin:true,created_by:null},{key:'done',label:'Done',color:'#16a34a',position:3,builtin:true,created_by:null}];
 export type TodoStatus='todo'|'in_progress'|'done';
@@ -223,7 +223,7 @@ export default function ZarnProvider({me,initial,children}:{me:Me;initial:{membe
  useEffect(()=>{void reloadStatuses();const ch=db.channel('zarn-statuses').on('postgres_changes',{event:'*',schema:'public',table:'zarn_task_statuses'},()=>{void reloadStatuses();}).subscribe();return()=>{void db.removeChannel(ch);};},[db,reloadStatuses]);
  // Operational roles (Developer, HR ...) and who holds them. Admins change them; everyone reads.
  const [roles,setRoles]=useState<ZRole[]>([]),[roleLinks,setRoleLinks]=useState<{user_id:string;role_id:string}[]>([]);
- const reloadRoles=useCallback(async()=>{const [{data:r},{data:l}]=await Promise.all([db.from('zarn_roles').select('id,name,color,task_types,position').order('position'),db.from('zarn_member_roles').select('user_id,role_id')]);setRoles((r??[]) as ZRole[]);setRoleLinks((l??[]) as {user_id:string;role_id:string}[]);},[db]);
+ const reloadRoles=useCallback(async()=>{const [{data:r},{data:l}]=await Promise.all([db.from('zarn_roles').select('id,name,color,task_types,position,oversight').order('position'),db.from('zarn_member_roles').select('user_id,role_id')]);setRoles((r??[]) as ZRole[]);setRoleLinks((l??[]) as {user_id:string;role_id:string}[]);},[db]);
  // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after the fetch resolves, not synchronously
  useEffect(()=>{void reloadRoles();const ch=db.channel('zarn-roles').on('postgres_changes',{event:'*',schema:'public',table:'zarn_roles'},()=>{void reloadRoles();}).on('postgres_changes',{event:'*',schema:'public',table:'zarn_member_roles'},()=>{void reloadRoles();}).subscribe();return()=>{void db.removeChannel(ch);};},[db,reloadRoles]);
  const roleMembers=useMemo(()=>{const m:Record<string,string[]>={};for(const l of roleLinks)(m[l.role_id]??=[]).push(l.user_id);return m;},[roleLinks]);

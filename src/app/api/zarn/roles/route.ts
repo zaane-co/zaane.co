@@ -7,8 +7,8 @@ const color=z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const name=z.string().trim().min(1).max(40);
 const types=z.array(z.string().trim().min(1).max(40)).max(12);
 const actions=z.discriminatedUnion('action',[
- z.object({action:z.literal('add'),name,color,task_types:types}),
- z.object({action:z.literal('update'),id:z.string().uuid(),name,color,task_types:types}),
+ z.object({action:z.literal('add'),name,color,task_types:types,oversight:z.boolean()}),
+ z.object({action:z.literal('update'),id:z.string().uuid(),name,color,task_types:types,oversight:z.boolean()}),
  z.object({action:z.literal('delete'),id:z.string().uuid()}),
  z.object({action:z.literal('set_members'),id:z.string().uuid(),user_ids:z.array(z.string().uuid()).max(500)}),
 ]);
@@ -26,12 +26,12 @@ export async function POST(request:Request){
   if((all?.length??0)>=40)return fail('You can have up to 40 roles.');
   if(await taken(b.name))return fail('A role with that name already exists.');
   const position=Math.max(-1,...(all??[]).map(r=>r.position))+1;
-  const {data,error}=await db.from('zarn_roles').insert({name:b.name,color:b.color,task_types:clean(b.task_types),position,created_by:me.user_id}).select('id').single();
+  const {data,error}=await db.from('zarn_roles').insert({name:b.name,color:b.color,task_types:clean(b.task_types),oversight:b.oversight,position,created_by:me.user_id}).select('id').single();
   return error||!data?fail('Could not add the role.'):Response.json({ok:true,id:data.id});
  }
  if(b.action==='update'){
   if(await taken(b.name,b.id))return fail('A role with that name already exists.');
-  const {error}=await db.from('zarn_roles').update({name:b.name,color:b.color,task_types:clean(b.task_types)}).eq('id',b.id);
+  const {error}=await db.from('zarn_roles').update({name:b.name,color:b.color,task_types:clean(b.task_types),oversight:b.oversight}).eq('id',b.id);
   return error?fail('Could not save the role.'):Response.json({ok:true});
  }
  if(b.action==='delete'){
