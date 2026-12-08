@@ -1,19 +1,17 @@
 import {z} from 'zod';
 import {serviceClient} from '@/lib/supabase/server';
 import {zarnMember} from '@/lib/zarn-server';
-// Operational roles (Developer, HR, Operations Manager, CEO ...). Only ZARN admins add, change, delete or hand them out;
+// Operational roles (Developer, HR, Operations Manager, CEO ...). A role switched to auto_assign is added to every new task in a project its people belong to. Only ZARN admins add, change, delete or hand them out;
 // everyone on the team can read them (the app reads the tables directly).
 const color=z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const name=z.string().trim().min(1).max(40);
-const types=z.array(z.string().trim().min(1).max(40)).max(12);
 const actions=z.discriminatedUnion('action',[
- z.object({action:z.literal('add'),name,color,task_types:types,oversight:z.boolean()}),
- z.object({action:z.literal('update'),id:z.string().uuid(),name,color,task_types:types,oversight:z.boolean()}),
+ z.object({action:z.literal('add'),name,color,auto_assign:z.boolean()}),
+ z.object({action:z.literal('update'),id:z.string().uuid(),name,color,auto_assign:z.boolean()}),
  z.object({action:z.literal('delete'),id:z.string().uuid()}),
  z.object({action:z.literal('set_members'),id:z.string().uuid(),user_ids:z.array(z.string().uuid()).max(500)}),
 ]);
 const fail=(error:string,status=400)=>Response.json({error},{status});
-const clean=(t:string[])=>[...new Set(t.map(x=>x.trim().toLowerCase()).filter(Boolean))];
 export async function POST(request:Request){
  if(request.headers.get('origin')!==new URL(request.url).origin)return fail('Invalid origin',403);
  const me=await zarnMember();if(!me)return fail('Sign in first.',401);
@@ -26,12 +24,12 @@ export async function POST(request:Request){
   if((all?.length??0)>=40)return fail('You can have up to 40 roles.');
   if(await taken(b.name))return fail('A role with that name already exists.');
   const position=Math.max(-1,...(all??[]).map(r=>r.position))+1;
-  const {data,error}=await db.from('zarn_roles').insert({name:b.name,color:b.color,task_types:clean(b.task_types),oversight:b.oversight,position,created_by:me.user_id}).select('id').single();
+  const {data,error}=await db.from('zarn_roles').insert({name:b.name,color:b.color,auto_assign:b.auto_assign,position,created_by:me.user_id}).select('id').single();
   return error||!data?fail('Could not add the role.'):Response.json({ok:true,id:data.id});
  }
  if(b.action==='update'){
   if(await taken(b.name,b.id))return fail('A role with that name already exists.');
-  const {error}=await db.from('zarn_roles').update({name:b.name,color:b.color,task_types:clean(b.task_types),oversight:b.oversight}).eq('id',b.id);
+  const {error}=await db.from('zarn_roles').update({name:b.name,color:b.color,auto_assign:b.auto_assign}).eq('id',b.id);
   return error?fail('Could not save the role.'):Response.json({ok:true});
  }
  if(b.action==='delete'){

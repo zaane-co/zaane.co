@@ -4,9 +4,8 @@ import Link from 'next/link';
 import {ChevronDown,Users} from 'lucide-react';
 import {useZarn} from './ZarnProvider';
 import {Avatar} from './format';
-import {RolePill} from './RolePick';
 
-type T={id:string;project_id:string|null;lead_id:string|null;title:string;status:string;due_at:string|null;priority:string;role_id:string|null};
+type T={id:string;project_id:string|null;lead_id:string|null;title:string;status:string;due_at:string|null;priority:string};
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 const UNASSIGNED='__none';
 
@@ -14,12 +13,12 @@ const UNASSIGNED='__none';
 // you are already a member of show up (that is decided by the same rules as everywhere else), and nothing here can be edited.
 export default function TeamProgress(){
  const {db,me,people,projects,taskStatuses,rolesOf,roles}=useZarn();
- const allowed=me.zarnAdmin||rolesOf(me.user_id).some(r=>r.oversight)||roles.length===0;
+ const allowed=me.zarnAdmin||rolesOf(me.user_id).some(r=>r.auto_assign)||roles.length===0;
  const [tasks,setTasks]=useState<T[]|null>(null),[links,setLinks]=useState<Record<string,string[]>>({}),[open,setOpen]=useState<string|null>(null),[failed,setFailed]=useState(false);
  useEffect(()=>{
   if(!allowed)return;let live=true;
   void (async()=>{
-   const {data,error}=await db.from('zarn_tasks').select('id,project_id,lead_id,title,status,due_at,priority,role_id').or('project_id.not.is.null,lead_id.not.is.null').order('created_at',{ascending:false}).limit(2000);
+   const {data,error}=await db.from('zarn_tasks').select('id,project_id,lead_id,title,status,due_at,priority').or('project_id.not.is.null,lead_id.not.is.null').order('created_at',{ascending:false}).limit(2000);
    if(!live)return;if(error){setFailed(true);return;}
    const rows=(data??[]) as T[],map:Record<string,string[]>={};
    for(let i=0;i<rows.length;i+=100){
@@ -74,7 +73,7 @@ export default function TeamProgress(){
          <b className={t.status==='done'?'is-done':''}>{t.title}</b>
          <small>{projectName(t.project_id)}{t.due_at?` · due ${new Date(t.due_at+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})}`:''}{late?' · overdue':''}</small>
         </Link>
-        <span className="ztp-tags"><RolePill id={t.role_id}/><span className="zp-pill" style={{background:st?.color??'#52525b'}}>{st?.label??t.status}</span></span>
+        <span className="ztp-tags"><span className="zp-pill" style={{background:st?.color??'#52525b'}}>{st?.label??t.status}</span></span>
        </li>;})}</ul>}
      </section>;})}</div>}
   </div>

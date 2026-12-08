@@ -35,7 +35,7 @@ export async function applyTemplate(db:Db,userId:string,items:TemplateItem[],tar
  }
  const links=rows.flatMap(r=>target.assignees.map(u=>({task_id:r.id,user_id:u,project_id:target.projectId})));
  for(let i=0;i<links.length;i+=200){
-  const {error}=await db.from('zarn_task_assignees').insert(links.slice(i,i+200));
+  const {error}=await db.from('zarn_task_assignees').upsert(links.slice(i,i+200),{onConflict:'task_id,user_id',ignoreDuplicates:true});
   if(error)throw new Error('The tasks were added, but some people couldn’t be assigned (they may not be in that project).');
  }
  return rows.length;

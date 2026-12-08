@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {Archive,ArchiveRestore,BookOpen,StickyNote,FolderInput,KeyRound,Users as UsersIcon,FileText,Bookmark,CalendarDays,ChartGantt,ChevronDown,Ellipsis,Kanban,LayoutTemplate,List,ListChecks,ListFilter,MessageSquare,Plus,Search,Send,Trash2,UserPlus,X} from 'lucide-react';
 import {useZarn,type ZProject} from './ZarnProvider';
-import {RoleDropdown,RolePill,roleForType,useRolePeople} from './RolePick';
 import {Modal,PeoplePicker} from './Dialogs';
 import AddStatusDialog from './AddStatusDialog';
 import ProjectBrief from './ProjectBrief';
@@ -24,10 +23,10 @@ import {useConfirm} from './ConfirmProvider';
 
 export type TaskStatus=string;
 type Priority='low'|'medium'|'high';
-type Task={id:string;project_id:string|null;lead_id?:string|null;title:string;description:string;status:TaskStatus;type:string;role_id?:string|null;priority:Priority;start_at:string|null;due_at:string|null;position:number;created_by:string|null;created_at:string};
+type Task={id:string;project_id:string|null;lead_id?:string|null;title:string;description:string;status:TaskStatus;type:string;priority:Priority;start_at:string|null;due_at:string|null;position:number;created_by:string|null;created_at:string};
 type Comment={id:string;task_id:string;user_id:string|null;body:string;created_at:string};
 type View='kanban'|'timeline'|'list'|'saved'|'brief'|'chat'|'team'|'docs'|'vault'|'notes';
-type Form={title:string;description:string;status:TaskStatus;type:string;role_id:string;priority:Priority;start_at:string;due_at:string;project_id:string;assignees:string[]};
+type Form={title:string;description:string;status:TaskStatus;type:string;priority:Priority;start_at:string;due_at:string;project_id:string;assignees:string[]};
 
 const BASE_STATUSES:{key:TaskStatus;label:string;color:string}[]=[{key:'todo',label:'To-do',color:'#71717a'},{key:'in_progress',label:'On progress',color:'#2563eb'},{key:'in_review',label:'In review',color:'#d97706'},{key:'done',label:'Done',color:'#16a34a'}];
 const priorities:{key:Priority;label:string;color:string}[]=[{key:'low',label:'Low',color:'#2563eb'},{key:'medium',label:'Medium',color:'#d97706'},{key:'high',label:'High',color:'#dc2626'}];
@@ -38,7 +37,7 @@ const DAY=86400000;
 const iso=(d:Date)=>d.toISOString().slice(0,10);
 const day=(s:string)=>new Date(s+'T00:00:00Z').getTime();
 const fmt=(s:string)=>new Date(s+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
-const blank=(status:TaskStatus,me:string,project_id=''):Form=>({title:'',description:'',status,type:'',role_id:'',priority:'medium',start_at:'',due_at:'',project_id,assignees:[me]});
+const blank=(status:TaskStatus,me:string,project_id=''):Form=>({title:'',description:'',status,type:'',priority:'medium',start_at:'',due_at:'',project_id,assignees:[me]});
 const estimate=(t:Task)=>t.start_at&&t.due_at?`${fmt(t.start_at)} - ${fmt(t.due_at)}`:t.due_at?`Due ${fmt(t.due_at)}`:t.start_at?`From ${fmt(t.start_at)}`:'-';
 
 function Stack({ids,max=3}:{ids:string[];max?:number}){
@@ -50,7 +49,7 @@ function Stack({ids,max=3}:{ids:string[];max?:number}){
 // Tasks as a list, kanban or timeline. With an id it is one project; without one it is "My tasks":
 // everything you created or were assigned, across projects and on its own.
 export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
- const z=useZarn(),{db,me,people,members:team,projects,reloadProjects,refreshDue,reloadStatuses,roles}=z,rolePeople=useRolePeople(),router=useRouter(),confirm=useConfirm();
+ const z=useZarn(),{db,me,people,members:team,projects,reloadProjects,refreshDue,reloadStatuses}=z,router=useRouter(),confirm=useConfirm();
  const statuses=z.taskStatuses.length?z.taskStatuses.map(x=>({key:x.key,label:x.label,color:x.color,builtin:x.builtin,created_by:x.created_by})):BASE_STATUSES.map(x=>({...x,builtin:true,created_by:null as string|null}));
  const [addingStatus,setAddingStatus]=useState<{then?:(key:string)=>void}|null>(null),[newProject,setNewProject]=useState<{then?:(id:string)=>void}|null>(null);
  // multi: tasks from several projects (my tasks, or one client's projects). mine: my own tasks across everything.
@@ -141,14 +140,14 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
   setBusy(true);setError('');
   try{
    const projectId=id??(form.project_id||null);
-   const {data,error:err}=await db.from('zarn_tasks').insert({title:form.title.trim(),description:form.description,status:form.status,type:form.type.trim(),role_id:form.role_id||null,priority:form.priority,start_at:form.start_at||null,due_at:form.due_at||null,project_id:projectId,lead_id:leadId??null,created_by:me.user_id,position:Date.now()/1000}).select('*').single();
+   const {data,error:err}=await db.from('zarn_tasks').insert({title:form.title.trim(),description:form.description,status:form.status,type:form.type.trim(),priority:form.priority,start_at:form.start_at||null,due_at:form.due_at||null,project_id:projectId,lead_id:leadId??null,created_by:me.user_id,position:Date.now()/1000}).select('*').single();
    if(err||!data)throw err;
    const t=data as Task;
-   if(form.assignees.length){const {error:e2}=await db.from('zarn_task_assignees').insert(form.assignees.map(u=>({task_id:t.id,user_id:u,project_id:projectId})));if(e2)throw e2;}
+   if(form.assignees.length){const {error:e2}=await db.from('zarn_task_assignees').upsert(form.assignees.map(u=>({task_id:t.id,user_id:u,project_id:projectId})),{onConflict:'task_id,user_id',ignoreDuplicates:true});if(e2)throw e2;}
    setTasks(ts=>[...ts,t]);setAssign(a=>({...a,[t.id]:form.assignees}));setForm(null);void refreshDue();
   }catch{setError('Could not create that task. Try again.');}finally{setBusy(false);}
  }
- async function patch(taskId:string,values:Partial<Pick<Task,'title'|'description'|'status'|'type'|'role_id'|'priority'|'start_at'|'due_at'>>){
+ async function patch(taskId:string,values:Partial<Pick<Task,'title'|'description'|'status'|'type'|'priority'|'start_at'|'due_at'>>){
   const before=tasks.find(t=>t.id===taskId);if(!before)return;
   const extra=values.status?{position:Date.now()/1000}:{};
   setTasks(ts=>ts.map(t=>t.id===taskId?{...t,...values,...extra}:t));
@@ -211,7 +210,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
     <td onClick={e=>e.stopPropagation()}><button type="button" className="zp-check" aria-pressed={t.status==='done'} aria-label={t.status==='done'?'Mark as not done':'Mark as done'} onClick={()=>void patch(t.id,{status:t.status==='done'?'todo':'done'})}>{t.status==='done'&&'✓'}</button></td>
     <td className="zp-name">{t.title}</td><td className="zp-hide-sm zp-desc">{t.description||'-'}</td>
     <td className={`zp-est${overdue(t)?' is-overdue':''}${estimate(t)==='-'?' is-none':''}`}>{estimate(t)}</td>
-    <td className="zp-hide-sm">{multi?projectPill(t.project_id):typePill(t.type)}<RolePill id={t.role_id}/></td><td><Stack ids={assign[t.id]??[]}/></td><td>{pill(t.priority)}</td>
+    <td className="zp-hide-sm">{multi?projectPill(t.project_id):typePill(t.type)}</td><td><Stack ids={assign[t.id]??[]}/></td><td>{pill(t.priority)}</td>
     <td onClick={e=>e.stopPropagation()}><button type="button" className="zp-icon-btn" aria-label="Open details" data-tip="Open details" onClick={()=>setOpen(t.id)}><Ellipsis size={16}/></button></td>
    </tr>)}</tbody></table></div>:<p className="zp-empty-row">{q||prio!=='all'||who!=='all'?'Nothing matches.':'No tasks here.'}</p>)}
  </section>;})}</div>;
@@ -225,7 +224,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
  const kanbanView=<div className="zp-kanban" style={{gridTemplateColumns:`repeat(${statuses.length},minmax(250px,1fr)) 190px`,minWidth:statuses.length*264+204}}>{statuses.map(g=>{const rows=shown.filter(t=>t.status===g.key).sort((a,b)=>a.position-b.position);return <section key={g.key} className="zp-col" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const tid=e.dataTransfer.getData('text/plain');setDragging(null);if(tid)void patch(tid,{status:g.key});}}>
   <header><i style={{background:g.color}}/><b>{g.label}</b><span className="zp-count">{rows.length}</span>{!g.builtin&&(g.created_by===me.user_id||me.zarnAdmin)&&<button type="button" className="zp-icon-btn zp-del-status" aria-label={`Delete status ${g.label}`} data-tip="Delete status" onClick={()=>void deleteStatus(g)}><Trash2 size={13}/></button>}<button type="button" className="zp-icon-btn" aria-label={`Add task to ${g.label}`} data-tip="Add task" onClick={()=>add(g.key)}><Plus size={15}/></button></header>
   <div className="zp-cards">{rows.map(t=><article key={t.id} className={`zp-card${t.status==='done'?' is-done':''}${dragging===t.id?' is-dragging':''}`} draggable onDragStart={e=>{e.dataTransfer.setData('text/plain',t.id);setDragging(t.id);}} onDragEnd={()=>setDragging(null)} onClick={()=>{if(pressed.current){pressed.current=false;return;}setOpen(t.id);}} onTouchStart={e=>cardTouch.onTouchStart(t.id,e)} onTouchMove={cardTouch.onTouchMove} onTouchEnd={cardTouch.onTouchEnd} onTouchCancel={cardTouch.onTouchEnd} onContextMenu={e=>{if(window.matchMedia('(hover: none)').matches)e.preventDefault();}}>
-   <div className="zp-card-top">{multi&&t.project_id&&projectPill(t.project_id)}{typePill(t.type)}<RolePill id={t.role_id}/>{pill(t.priority)}</div>
+   <div className="zp-card-top">{multi&&t.project_id&&projectPill(t.project_id)}{typePill(t.type)}{pill(t.priority)}</div>
    <b>{t.title}</b>{t.description&&<p><Linkify text={t.description}/></p>}
    <footer><span className={`zp-est${overdue(t)?' is-overdue':''}`}><CalendarDays size={13}/>{estimate(t)}</span><Stack ids={assign[t.id]??[]}/></footer>
   </article>)}{!rows.length&&<p className="zp-empty-row">Drop tasks here</p>}</div>
@@ -302,8 +301,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
     <label className="zn-label">Start date<input type="date" className="zn-input" value={form.start_at} onChange={e=>setForm(f=>f&&{...f,start_at:e.target.value})}/></label>
     <label className="zn-label">Due date<input type="date" className="zn-input" value={form.due_at} onChange={e=>setForm(f=>f&&{...f,due_at:e.target.value})}/></label>
    </div>
-   <label className="zn-label">Type<input className="zn-input" list="zp-types" maxLength={40} value={form.type} onChange={e=>{const v=e.target.value;setForm(f=>{if(!f)return f;const r=!f.role_id?roleForType(roles,v):null;if(!r)return {...f,type:v};const who=rolePeople(r.id,formMembers);return {...f,type:v,role_id:r.id,assignees:who.length?who:f.assignees};});}} placeholder="e.g. Design"/><datalist id="zp-types">{typeOptions.map(t=><option key={t} value={t}/>)}</datalist></label>
-   {roles.length>0&&<div className="zn-label">Role<RoleDropdown value={form.role_id} onChange={v=>setForm(f=>{if(!f)return f;const who=v?rolePeople(v,formMembers):[];return {...f,role_id:v,assignees:who.length?who:f.assignees};})}/><small className="zn-sub">The people with this role are added as assignees. You can change them below.</small></div>}
+   <label className="zn-label">Type<input className="zn-input" list="zp-types" maxLength={40} value={form.type} onChange={e=>setForm(f=>f&&{...f,type:e.target.value})} placeholder="e.g. Design"/><datalist id="zp-types">{typeOptions.map(t=><option key={t} value={t}/>)}</datalist></label>
    <div className="zn-label">Assign to<AssigneePicker candidates={formMembers??[]} value={form.assignees} onToggle={m=>setForm(f=>f&&{...f,assignees:f.assignees.includes(m)?f.assignees.filter(x=>x!==m):[...f.assignees,m]})}/></div>
    {error&&<p className="zn-error" role="alert">{error}</p>}
    <div className="zn-modal-foot"><button type="button" className="zn-btn" onClick={()=>setForm(null)}>Cancel</button><button className="zn-btn is-primary" disabled={busy}>{busy?'Creating…':'Add task'}</button></div>
@@ -321,7 +319,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
 }
 
 // Details panel: edit everything about a task in place and talk about it in comments.
-function TaskDrawer({task,assignees,typeOptions,projectLabel,loadMembers,onClose,onPatch,onToggle,onDelete,onAddStatus}:{onAddStatus:(then:(key:string)=>void)=>void;task:Task;assignees:string[];typeOptions:string[];projectLabel:string;loadMembers:()=>Promise<string[]>;onClose:()=>void;onPatch:(v:Partial<Pick<Task,'title'|'description'|'status'|'type'|'role_id'|'priority'|'start_at'|'due_at'>>)=>Promise<boolean|undefined>;onToggle:(u:string)=>void;onDelete:()=>void}){
+function TaskDrawer({task,assignees,typeOptions,projectLabel,loadMembers,onClose,onPatch,onToggle,onDelete,onAddStatus}:{onAddStatus:(then:(key:string)=>void)=>void;task:Task;assignees:string[];typeOptions:string[];projectLabel:string;loadMembers:()=>Promise<string[]>;onClose:()=>void;onPatch:(v:Partial<Pick<Task,'title'|'description'|'status'|'type'|'priority'|'start_at'|'due_at'>>)=>Promise<boolean|undefined>;onToggle:(u:string)=>void;onDelete:()=>void}){
  const {db,me,people,taskStatuses}=useZarn(),confirm=useConfirm();
  const statuses=taskStatuses.length?taskStatuses.map(x=>({key:x.key,label:x.label,color:x.color})):BASE_STATUSES;
  const [title,setTitle]=useState(task.title),[desc,setDesc]=useState(task.description),[type,setType]=useState(task.type),[options,setOptions]=useState<string[]>([]),[comments,setComments]=useState<Comment[]>([]),[text,setText]=useState(''),[sending,setSending]=useState(false),[err,setErr]=useState('');
@@ -349,7 +347,6 @@ function TaskDrawer({task,assignees,typeOptions,projectLabel,loadMembers,onClose
      <dt>Start date</dt><dd><input type="date" className="zp-input" value={task.start_at??''} onChange={e=>{const v=e.target.value||null;if(v&&task.due_at&&v>task.due_at){setErr('The start date can’t be after the due date.');return;}void save({start_at:v});}}/></dd>
      <dt>Priority</dt><dd><Dropdown label="Priority" value={task.priority} onChange={v=>void save({priority:v as Priority})} options={priorities.map(p=>({value:p.key,label:p.label}))}/></dd>
      <dt>Type</dt><dd><input className="zp-input" list="zp-drawer-types" maxLength={40} value={type} onChange={e=>setType(e.target.value)} onBlur={()=>{if(type.trim()!==task.type)void save({type:type.trim()});}} placeholder="e.g. Design"/><datalist id="zp-drawer-types">{typeOptions.map(t=><option key={t} value={t}/>)}</datalist></dd>
-     <dt>Role</dt><dd><RoleDropdown value={task.role_id??''} onChange={v=>void save({role_id:v||null})}/></dd>
      <dt>Project</dt><dd>{task.project_id?<Link href={`/zarn/projects/${task.project_id}`} className="zp-proj">{projectLabel}</Link>:<span className="zp-muted">Personal, no project</span>}</dd>
     </dl>
     <label className="zp-block">Description<textarea className="zp-input" rows={5} maxLength={4000} value={desc} placeholder="Add more detail…" onChange={e=>setDesc(e.target.value)} onBlur={()=>{if(desc!==task.description)void save({description:desc});}}/></label>
