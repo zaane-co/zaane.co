@@ -7,13 +7,15 @@ import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
 import LinkExt from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
+import TextAlign from '@tiptap/extension-text-align';
+import {TextStyleKit} from '@tiptap/extension-text-style';
 // Live co-editing for documents. Every edit is a small update saved in order; everyone with the document open receives the
 // others' updates as they are saved, and the editor merges them without losing anyone's typing.
 type Db=ReturnType<typeof import('@/lib/supabase/browser').browserClient>;
 const b64=(u:Uint8Array)=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode(...u.subarray(i,i+0x8000));return btoa(s);};
 const unb64=(s:string)=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 // The editor's extensions without the collaboration parts, used to turn a document written before live editing into its starting state.
-const baseExtensions=()=>[StarterKit.configure({link:false,underline:false,undoRedo:false}),Underline,Image,LinkExt];
+const baseExtensions=()=>[StarterKit.configure({link:false,underline:false,undoRedo:false}),Underline,Image,LinkExt,TextStyleKit,TextAlign.configure({types:['heading','paragraph']})];
 export function seedFromHtml(html:string){
  const exts=baseExtensions(),json=generateJSON(html||'<p></p>',exts);
  return Y.encodeStateAsUpdate(prosemirrorJSONToYDoc(getSchema(exts),json,'default'));
