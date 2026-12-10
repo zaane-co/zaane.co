@@ -96,7 +96,7 @@ function Editing({doc,role,meId,sync}:{doc:Doc;role:Role;meId:string;sync:DocSyn
  },[db,doc.id,meId]);
  const canEdit=role==='owner'||role==='edit';
  const [title,setTitle]=useState(doc.title),[state,setState]=useState<'saved'|'saving'|'error'>('saved'),[sharing,setSharing]=useState(false),[linkOpen,setLinkOpen]=useState(false),[url,setUrl]=useState('');
- const [menu,setMenu]=useState<string|null>(null),[pop,setPop]=useState<'color'|'hl'|null>(null),[zoom,setZoom]=useState(100),[paged,setPaged]=useState(()=>{try{return localStorage.getItem('zarn-doc-pages')!=='0';}catch{return true;}}),[outline,setOutline]=useState(()=>{try{return localStorage.getItem('zarn-doc-outline')==='1';}catch{return false;}}),[counting,setCounting]=useState(false),[sheet,setSheet]=useState<null|'text'|'para'|'insert'>(null),[activeH,setActiveH]=useState(0);
+ const [menu,setMenu]=useState<string|null>(null),[pop,setPop]=useState<'color'|'hl'|'align'|'table'|null>(null),[zoom,setZoom]=useState(100),[paged,setPaged]=useState(()=>{try{return localStorage.getItem('zarn-doc-pages')!=='0';}catch{return true;}}),[outline,setOutline]=useState(()=>{try{return localStorage.getItem('zarn-doc-outline')==='1';}catch{return false;}}),[counting,setCounting]=useState(false),[sheet,setSheet]=useState<null|'text'|'para'|'insert'>(null),[activeH,setActiveH]=useState(0);
  const canvasRef=useRef<HTMLDivElement>(null);
  const editorRef=useRef<Editor|null>(null),fileRef=useRef<HTMLInputElement>(null);
  const [img,setImg]=useState({busy:false,error:''});
@@ -233,18 +233,18 @@ function Editing({doc,role,meId,sync}:{doc:Doc;role:Role;meId:string;sync:DocSyn
    <span className="zg-pop-wrap">{btn('Highlight colour',<span className="zg-swatch"><Highlighter size={16}/><b style={{background:(ts.backgroundColor as string)||'transparent'}}/></span>,pop==='hl',()=>setPop(p=>p==='hl'?null:'hl'))}
     {pop==='hl'&&<Palette onPick={v=>{if(v)c().setBackgroundColor(v).run();else c().unsetBackgroundColor().run();setPop(null);}} none="No highlight"/>}</span>
    <i/>
-   {btn('Insert link',<Link2 size={17}/>,ed.isActive('link'),()=>{setUrl(ed.getAttributes('link').href??'');setLinkOpen(o=>!o);},'⌘K')}{btn('Insert image',<ImagePlus size={17}/>,false,()=>fileRef.current?.click())}{btn('Insert table',<Table2 size={17}/>,ed.isActive('table'),insertTable)}
+   {btn('Insert link',<Link2 size={17}/>,ed.isActive('link'),()=>{setUrl(ed.getAttributes('link').href??'');setLinkOpen(o=>!o);},'⌘K')}{btn('Insert image',<ImagePlus size={17}/>,false,()=>fileRef.current?.click())}{ed.isActive('table')?<span className="zg-pop-wrap">{btn('Table',<span className="zg-caret"><Table2 size={17}/><ChevronDown size={12}/></span>,true,()=>setPop(p=>p==='table'?null:'table'))}
+    {pop==='table'&&<div className="zg-menu-pop" onClick={e=>e.stopPropagation()}>{([['Insert row above',()=>c().addRowBefore().run()],['Insert row below',()=>c().addRowAfter().run()],['Insert column left',()=>c().addColumnBefore().run()],['Insert column right',()=>c().addColumnAfter().run()],null,['Delete row',()=>c().deleteRow().run()],['Delete column',()=>c().deleteColumn().run()],['Delete table',()=>c().deleteTable().run(),true]] as const).map((x,i)=>x?<button key={x[0]} type="button" className={x[2]?'is-danger':''} onMouseDown={e=>e.preventDefault()} onClick={()=>{x[1]();setPop(null);}}>{x[0]}</button>:<hr key={i}/>)}</div>}</span>
+    :btn('Insert table',<Table2 size={17}/>,false,insertTable)}
    <i/>
-   {btn('Left align',<AlignLeft size={17}/>,ed.isActive({textAlign:'left'}),()=>c().setTextAlign('left').run())}{btn('Centre align',<AlignCenter size={17}/>,ed.isActive({textAlign:'center'}),()=>c().setTextAlign('center').run())}{btn('Right align',<AlignRight size={17}/>,ed.isActive({textAlign:'right'}),()=>c().setTextAlign('right').run())}{btn('Justify',<AlignJustify size={17}/>,ed.isActive({textAlign:'justify'}),()=>c().setTextAlign('justify').run())}
+   {(()=>{const al=([['left','Left align',AlignLeft],['center','Centre align',AlignCenter],['right','Right align',AlignRight],['justify','Justify',AlignJustify]] as const);const cur=al.find(a=>ed.isActive({textAlign:a[0]}))??al[0];const Cur=cur[2];
+    return <span className="zg-pop-wrap">{btn('Alignment',<span className="zg-caret"><Cur size={17}/><ChevronDown size={12}/></span>,pop==='align',()=>setPop(p=>p==='align'?null:'align'))}
+     {pop==='align'&&<div className="zg-menu-pop is-row" onClick={e=>e.stopPropagation()}>{al.map(([v,l,I])=>btn(l,<I size={17}/>,ed.isActive({textAlign:v}),()=>{c().setTextAlign(v).run();setPop(null);}))}</div>}</span>;})()}
    <select className="zg-sel is-lh" aria-label="Line spacing" data-tip="Line spacing" value={lh} onChange={e=>setLh(e.target.value)}><option value="">Spacing</option><option value="1">Single</option><option value="1.15">1.15</option><option value="1.5">1.5</option><option value="2">Double</option></select>
    <i/>
    {btn('Checklist',<ListChecks size={17}/>,ed.isActive('taskList'),()=>c().toggleTaskList().run())}{btn('Bulleted list',<List size={17}/>,ed.isActive('bulletList'),()=>c().toggleBulletList().run())}{btn('Numbered list',<ListOrdered size={17}/>,ed.isActive('orderedList'),()=>c().toggleOrderedList().run())}
    {btn('Decrease indent',<IndentDecrease size={17}/>,false,()=>indent(-1))}{btn('Increase indent',<IndentIncrease size={17}/>,false,()=>indent(1))}
    {btn('Clear formatting',<RemoveFormatting size={17}/>,false,()=>c().unsetAllMarks().run(),'⌘\\')}
-   {ed.isActive('table')&&<span className="zg-table-tools"><i/>
-    <button type="button" onMouseDown={e=>e.preventDefault()} onClick={()=>c().addRowAfter().run()}>+ Row</button><button type="button" onMouseDown={e=>e.preventDefault()} onClick={()=>c().addColumnAfter().run()}>+ Column</button>
-    <button type="button" onMouseDown={e=>e.preventDefault()} onClick={()=>c().deleteRow().run()}>− Row</button><button type="button" onMouseDown={e=>e.preventDefault()} onClick={()=>c().deleteColumn().run()}>− Column</button>
-    <button type="button" className="is-danger" onMouseDown={e=>e.preventDefault()} onClick={()=>c().deleteTable().run()}>Delete table</button></span>}
    {linkOpen&&<form className="zd-link" onSubmit={e=>{e.preventDefault();applyLink();}}><input autoFocus value={url} onChange={e=>setUrl(e.target.value)} placeholder="Paste a link (leave empty to remove)" aria-label="Link address"/><button className="zn-btn is-primary">Apply</button></form>}
   </div>}
   {canEdit&&ed&&<div className="zg-mbar" role="toolbar" aria-label="Quick formatting" onClick={e=>e.stopPropagation()}>

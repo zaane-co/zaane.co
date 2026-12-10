@@ -42,7 +42,8 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
  const nav=useNav(),{staffAdmin,guest,canCreate,canBusiness,canAddClient,starred,rooms,dms,clients,archivedClients,badges}=nav;
  // Everyone on the team appears under Direct messages, even before you have talked; clicking starts the DM.
  const dmWith=new Set(dms.flatMap(c=>(c.dm_key??"").split(",")));
- const newPeople=guest?[]:Object.values(z.people).filter(p=>p.user_id!==z.me.user_id&&!p.deactivated_at&&!dmWith.has(p.user_id)).sort((a,b)=>a.display_name.localeCompare(b.display_name));
+ const hasSelf=dms.some(c=>c.dm_key===z.me.user_id);
+ const newPeople=guest?[]:Object.values(z.people).filter(p=>!p.deactivated_at&&(p.user_id===z.me.user_id?!hasSelf:!dmWith.has(p.user_id))).sort((a,b)=>a.user_id===z.me.user_id?-1:b.user_id===z.me.user_id?1:a.display_name.localeCompare(b.display_name));
  const [menu,setMenu]=useState(false),[dialog,setDialog]=useState<Dialog>(null),[collapsed,setCollapsed]=useState<Record<string,boolean>>({archivedclients:true});
  const [newProject,setNewProject]=useState(false),[managingGroups,setManagingGroups]=useState(false),[clientQ,setClientQ]=useState(''),[profileId,setProfileId]=useState<string|null>(null),[quick,setQuick]=useState(false),[meMenu,setMeMenu]=useState(false),[prefs,setPrefs]=useState<null|'availability'|'notifications'|'appearance'>(null);
  useEffect(()=>{if(!profileId)return;const pop=()=>{if(!(history.state as {znProfile?:number}|null)?.znProfile)setProfileId(null);};window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop);},[profileId]);
@@ -187,7 +188,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
       {starred.length>0&&section('starred','Starred',starred.map(c=><ChannelRow key={c.id} c={c}/>))}
       <Invites/>
       {section('channels','Channels',<>{rooms.map(c=><ChannelRow key={c.id} c={c}/>)}{!guest&&<button type="button" className="zn-nav-item is-muted" onClick={()=>setDialog('browse')}><Plus size={15}/><span>Browse channels</span></button>}</>,canCreate?()=>setDialog('channel'):undefined)}
-      {section('dms','Direct messages',<>{dms.map(c=><ChannelRow key={c.id} c={c}/>)}{newPeople.map(p=><button key={p.user_id} type="button" className="zn-nav-item" onClick={()=>void z.openDm([p.user_id])}><Avatar m={p} size={20} online={z.online.has(p.user_id)}/><span>{p.display_name}</span></button>)}{staffAdmin&&<button type="button" className="zn-nav-item is-muted" onClick={()=>setDialog('invite')}><UserPlus size={15}/><span>Invite people</span></button>}</>,()=>setDialog('dm'))}
+      {section('dms','Direct messages',<>{dms.map(c=><ChannelRow key={c.id} c={c}/>)}{newPeople.map(p=><button key={p.user_id} type="button" className="zn-nav-item" onClick={()=>void z.openDm([p.user_id])}><Avatar m={p} size={20} online={z.online.has(p.user_id)}/><span>{p.display_name}{p.user_id===z.me.user_id&&' (you)'}</span></button>)}{staffAdmin&&<button type="button" className="zn-nav-item is-muted" onClick={()=>setDialog('invite')}><UserPlus size={15}/><span>Invite people</span></button>}</>,()=>setDialog('dm'))}
      </>}
      {area==='business'&&<>
       {section('bizleads','Sales',<>

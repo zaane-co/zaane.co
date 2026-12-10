@@ -34,7 +34,7 @@ export default function ProfileSheet({userId,onClose,onEdit,onLeave}:{userId:str
    {rolesOf(p.user_id).length>0&&<p className="zn-prof-roles">{rolesOf(p.user_id).map(r=>(<span key={r.id} className="zp-pill" style={{background:r.color}}>{r.name}</span>))}</p>}
    </div>
    <div className="zn-prof-actions">
-    {isMe?<button type="button" className="zn-btn" onClick={onEdit}><Smile size={15}/>{st?'Update status':'Set a status'}</button>
+    {isMe?<><button type="button" className="zn-btn" onClick={onEdit}><Smile size={15}/>{st?'Update status':'Set a status'}</button><button type="button" className="zn-btn is-primary" disabled={busy} onClick={async()=>{setBusy(true);try{await openDm([userId]);(onLeave??onClose)();}finally{setBusy(false);}}}><MessageSquare size={15}/>Message yourself</button></>
      :<button type="button" className="zn-btn is-primary" disabled={busy} onClick={async()=>{setBusy(true);try{await openDm([userId]);(onLeave??onClose)();}finally{setBusy(false);}}}><MessageSquare size={15}/>Message</button>}
     {email&&<a className="zn-btn" href={`mailto:${email}`}><Mail size={15}/>Email</a>}
     {p.phone&&<a className="zn-btn" href={`tel:${p.phone}`}><Phone size={15}/>Call</a>}

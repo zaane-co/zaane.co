@@ -17,7 +17,7 @@ export default function People(){
   <div className="zn-people" data-lenis-prevent>{list.map(m=><div key={m.user_id} className="zn-person-card">
    <button type="button" className="zn-person-open" aria-label={`${m.display_name}’s profile`} onClick={()=>profile(m.user_id)}><Avatar m={m} size={52} online={online.has(m.user_id)}/></button>
    <div onClick={()=>profile(m.user_id)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter')profile(m.user_id);}} className="zn-person-text"><b>{m.display_name}{m.user_id===me.user_id&&' (you)'}<StatusMark m={m}/></b><small>{m.username?`@${m.username}`:''}{m.username&&m.title?' · ':''}{m.title||(!m.username?m.email:'')}</small>{liveStatus(m)?.text&&<em>{liveStatus(m)!.text}</em>}{m.account_type==='guest'&&<span className="zn-guest-tag">Guest</span>}</div>
-   {m.user_id!==me.user_id&&<button type="button" className="zn-btn" disabled={busy===m.user_id} onClick={async()=>{setBusy(m.user_id);try{await openDm([m.user_id]);}finally{setBusy(null);}}}><MessageSquare size={14}/>Message</button>}
+   {<button type="button" className="zn-btn" disabled={busy===m.user_id} onClick={async()=>{setBusy(m.user_id);try{await openDm([m.user_id]);}finally{setBusy(null);}}}><MessageSquare size={14}/>Message</button>}
   </div>)}</div>
  </div>;
 }
