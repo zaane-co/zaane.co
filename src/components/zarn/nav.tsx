@@ -47,7 +47,7 @@ export const channelPath=(c:ZChannel)=>channelHref(c,c.id);
 export function ChannelRow({c,big}:{c:ZChannel;big?:boolean}){
  const z=useZarn(),{me,membership,unread,online,people,title}=z,pathname=usePathname();
  const u=unread[c.id],muted=membership[c.id]?.muted,href=channelPath(c),isActive=pathname===href;
- const other=c.kind==='dm'?(c.dm_key??'').split(',').find(id=>id!==me.user_id):undefined;
+ const other=c.kind==='dm'?((c.dm_key??'').split(',').find(id=>id&&id!==me.user_id)??me.user_id):undefined;
  const lead=c.kind==='client'&&c.lead_id?z.lead(c.lead_id):undefined;
  const gone=c.kind==='dm'&&Object.keys(people).length>0&&(!people[other??'']||!!people[other??'']?.deactivated_at);
  const icon=c.kind==='dm'?<Avatar m={people[other??me.user_id]} size={big?36:20} online={online.has(other??me.user_id)}/>
