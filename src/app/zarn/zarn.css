@@ -22,7 +22,7 @@
 .zn-nav-item:hover{background:var(--z-hover);color:var(--z-fg)}
 .zn-nav-item.is-active{background:var(--z-accent);color:#fff}
 .zn-nav-item.is-unread{color:var(--z-fg);font-weight:700}
-.zn-nav-item.is-muted{opacity:.7}
+.zn-nav-item.is-muted{opacity:.7}.zn-nav-item.is-gone{opacity:.45}
 .zn-nav-item svg{flex-shrink:0}
 .zn-search-btn{border:1px solid var(--z-border);background:var(--z-panel);height:34px;margin-bottom:8px}
 .zn-search-btn kbd{font-family:var(--font-geist-mono),monospace;font-size:10px;color:var(--z-faint)}

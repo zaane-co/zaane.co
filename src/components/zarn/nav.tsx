@@ -55,8 +55,8 @@ export function ChannelRow({c,big}:{c:ZChannel;big?:boolean}){
   :c.kind==='private'?<Lock size={big?17:15}/>:<Hash size={big?18:15}/>;
  // Every unread message counts (muted conversations only show @mentions). Mentions use the accent colour, plain unread a neutral one.
  const badge=muted?u?.mentions??0:u?.unread??0,mentioned=!!u?.mentions;
- return <Link href={href} className={`zn-nav-item${big?' is-big':''}${isActive?' is-active':''}${u?.unread&&!muted?' is-unread':''}${muted||gone?' is-muted':''}`}>
+ return <Link href={href} className={`zn-nav-item${big?' is-big':''}${isActive?' is-active':''}${u?.unread&&!muted?' is-unread':''}${muted||gone?' is-muted':''}${gone?' is-gone':''}`} title={gone?'Deactivated':undefined}>
   {icon}<span>{title(c)}{c.kind==='dm'&&other&&<StatusMark m={people[other]}/>}{big&&c.kind==='client'&&lead?.stage_label&&<small>{lead.stage_label}</small>}{big&&c.kind==='dm'&&<small>{online.has(other??'')?'Online':people[other??'']?.title||'Direct message'}</small>}</span>
-  {gone?<em className="zn-admin-eye">Deactivated</em>:badge?<em className={`zn-badge${mentioned?'':' is-soft'}`}>{badge>99?'99+':badge}</em>:!membership[c.id]&&c.kind==='client'?<em className="zn-admin-eye" title="You can see this as an admin">admin</em>:null}
+  {!gone&&badge?<em className={`zn-badge${mentioned?'':' is-soft'}`}>{badge>99?'99+':badge}</em>:!membership[c.id]&&c.kind==='client'?<em className="zn-admin-eye" title="You can see this as an admin">admin</em>:null}
  </Link>;
 }
