@@ -2,6 +2,7 @@ import {redirect} from 'next/navigation';
 import {serviceClient} from '@/lib/supabase/server';
 import {zarnMember} from '@/lib/zarn-server';
 import BusinessOverview,{type Overview} from '@/components/zarn/BusinessOverview';
+import {loadBooks} from '@/lib/fin-server';
 export const dynamic='force-dynamic';
 const dates=()=>{const n=Date.now(),d=(ms:number)=>new Date(n+ms).toISOString();return {month:d(0).slice(0,8)+'01',soon:d(7*864e5).slice(0,10),weekAgo:d(-7*864e5),today:d(0).slice(0,10)};};
 // Business home: money this month, what's owed, new leads and bills coming up. Separate from Clients.
@@ -23,5 +24,6 @@ export default async function Page(){
   bills:(bills??[]) as Overview['bills'],
   leads:(leads??[]).map(l=>({id:l.id,name:l.title,stage:l.stage,value:l.value==null?null:Number(l.value),currency:l.currency,created_at:l.created_at})),
   weekAgo};
- return <BusinessOverview data={data}/>;
+ const books=(await loadBooks(db,false))??[];
+ return <BusinessOverview data={data} books={books.map(b=>({id:b.id,name:b.name,balance:b.balance,currency:b.currency,color:b.color}))}/>;
 }

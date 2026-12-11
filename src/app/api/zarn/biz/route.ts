@@ -7,6 +7,7 @@ import {settings} from '@/lib/content';
 import {billRepeats,contactSources,dealStages} from '@/lib/biz';
 import {currencies,paymentMethods,invoiceTotals,money,fmtDate} from '@/lib/crm';
 import {bankColumns,pickAccount,type BankAccount} from '@/lib/bank';
+import {bookFor,loadBooks} from '@/lib/fin-server';
 // ZARN Business: its own contacts, invoices, money book and bills, separate from Clients. Admin-only.
 // Files (receipts) are added through /api/zarn/biz/file.
 const id=z.uuid(),day=z.iso.date(),cur=z.string().trim().min(3).max(4);
@@ -50,18 +51,21 @@ const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('invoice_send'),id,message:z.string().trim().max(5000).optional()}),
  z.object({action:z.literal('invoice_duplicate'),id}),
  z.object({action:z.literal('invoice_delete'),id}),
- z.object({action:z.literal('payment_add'),invoice_id:id,amount:z.number().positive('Enter an amount.').max(1e12),paid_on:day,method:z.enum(paymentMethods),note:z.string().trim().max(500).optional()}),
+ z.object({action:z.literal('payment_add'),invoice_id:id,amount:z.number().positive('Enter an amount.').max(1e12),paid_on:day,method:z.enum(paymentMethods),note:z.string().trim().max(500).optional(),book_id:id.nullable().optional(),wht_amount:z.number().min(0).max(1e12).default(0)}),
  z.object({action:z.literal('payment_delete'),id}),
  z.object({action:z.literal('money'),from:day}),
- z.object({action:z.literal('entry_update'),id,title:z.string().trim().min(1).max(160),amount:z.number().positive().max(1e12),currency:cur,paid_on:day,category:z.string().trim().max(60),vendor:z.string().trim().max(160),note:z.string().trim().max(2000)}),
+ z.object({action:z.literal('entry_update'),id,title:z.string().trim().min(1).max(160),amount:z.number().positive().max(1e12),currency:cur,paid_on:day,category:z.string().trim().max(60),vendor:z.string().trim().max(160),note:z.string().trim().max(2000),book_id:id.nullable().optional(),tax_amount:z.number().min(0).max(1e12).optional()}),
  z.object({action:z.literal('entry_delete'),id}),
  z.object({action:z.literal('bills')}),
+ z.object({action:z.literal('bill_detail'),id}),
  z.object({action:z.literal('bill_save'),id:id.optional(),...bill}),
  z.object({action:z.literal('bill_delete'),id}),
 ]);
 const fail=(error:string,status=400)=>Response.json({error},{status});
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const ENTRY='id,direction,title,amount,currency,paid_on,category,vendor,note,contact_id,bill_id,file_name,file_size,file_type,created_at';
+// Book, tax and transfer columns arrive with the Finance database update; until then the older columns are read.
+const ENTRY_FIN=ENTRY+',book_id,tax_amount,transfer_id,import_ref';
 type Db=ReturnType<typeof serviceClient>;
 // Finds a company by name (ignoring case and spacing) or makes it, so typing a company on a contact files it under Companies.
 async function companyFor(db:Db,name:string,by:string){
@@ -77,8 +81,9 @@ async function companyFor(db:Db,name:string,by:string){
 async function markCustomer(db:Db,contact:string|null){if(contact)await db.from('zarn_biz_contacts').update({customer:true,customer_since:new Date().toISOString(),archived_at:null}).eq('id',contact).eq('customer',false);}
 // Paid amount and status always come from the payments, never from the editor.
 async function settle(db:Db,inv:string){
- const [{data:i},{data:p}]=await Promise.all([db.from('zarn_biz_invoices').select('status,total,paid_at').eq('id',inv).single(),db.from('zarn_biz_payments').select('amount').eq('invoice_id',inv)]);
- if(!i)return;const paid=(p??[]).reduce((t,x)=>t+Number(x.amount),0),full=paid>=Number(i.total)&&Number(i.total)>0;
+ const [{data:i},{data:p}]=await Promise.all([db.from('zarn_biz_invoices').select('status,total,paid_at').eq('id',inv).single(),db.from('zarn_biz_payments').select('amount,wht_amount').eq('invoice_id',inv).then(async r=>r.error?.code==='42703'?await db.from('zarn_biz_payments').select('amount').eq('invoice_id',inv):r)]);
+ // Withholding tax the client kept counts towards the invoice, as if it had been paid.
+ if(!i)return;const paid=(p??[]).reduce((t,x)=>t+Number(x.amount)+Number((x as {wht_amount?:number}).wht_amount??0),0),full=paid>=Number(i.total)&&Number(i.total)>0;
  await db.from('zarn_biz_invoices').update({amount_paid:paid,status:i.status==='void'?'void':full?'paid':i.status==='paid'?'sent':i.status,paid_at:full?i.paid_at??new Date().toISOString():null,updated_at:new Date().toISOString()}).eq('id',inv);
 }
 export async function POST(request:Request){
@@ -301,7 +306,10 @@ export async function POST(request:Request){
   case 'payment_add':{
    const inv=await loadInv(b.invoice_id);if(!inv)return fail('Invoice not found.',404);
    if(inv.status!=='sent')return fail('Payments can only be added to a sent invoice.');
-   const {error}=await db.from('zarn_biz_payments').insert({invoice_id:inv.id,amount:Math.round(b.amount*100)/100,paid_on:b.paid_on,method:b.method,note:b.note??'',created_by:me.user_id});
+   let book:string|null=null;try{book=await bookFor(db,inv.currency,b.book_id);}catch(e){return fail((e as Error).message);}
+   const row={invoice_id:inv.id,amount:Math.round(b.amount*100)/100,paid_on:b.paid_on,method:b.method,note:b.note??'',created_by:me.user_id};
+   let {error}=await db.from('zarn_biz_payments').insert({...row,book_id:book,wht_amount:Math.round(b.wht_amount*100)/100});
+   if(error?.code==='42703')({error}=await db.from('zarn_biz_payments').insert(row));
    if(error)return fail('Could not record the payment.');
    await settle(db,inv.id);return Response.json({ok:true});
   }
@@ -313,20 +321,27 @@ export async function POST(request:Request){
   case 'money':{
    // Our own entries plus payments recorded on Business invoices.
    const [{data:rows,error},{data:pays},{data:people}]=await Promise.all([
-    db.from('zarn_biz_entries').select(ENTRY).gte('paid_on',b.from).order('paid_on',{ascending:false}).limit(5000),
-    db.from('zarn_biz_payments').select('id,amount,paid_on,method,note,created_at,invoice_id,zarn_biz_invoices(number,currency,contact_id)').gte('paid_on',b.from).order('paid_on',{ascending:false}).limit(5000),
+    db.from('zarn_biz_entries').select(ENTRY_FIN).gte('paid_on',b.from).order('paid_on',{ascending:false}).limit(5000).then(async r=>r.error?.code==='42703'?await db.from('zarn_biz_entries').select(ENTRY).gte('paid_on',b.from).order('paid_on',{ascending:false}).limit(5000):r),
+    db.from('zarn_biz_payments').select('id,amount,paid_on,method,note,created_at,invoice_id,book_id,wht_amount,zarn_biz_invoices(number,currency,contact_id)').gte('paid_on',b.from).order('paid_on',{ascending:false}).limit(5000).then(async r=>r.error?.code==='42703'?await db.from('zarn_biz_payments').select('id,amount,paid_on,method,note,created_at,invoice_id,zarn_biz_invoices(number,currency,contact_id)').gte('paid_on',b.from).order('paid_on',{ascending:false}).limit(5000):r),
     db.from('zarn_biz_contacts').select('id,name,company').order('name'),
    ]);
    if(error)return fail('Business isn’t set up yet. The database update still needs to be applied.',503);
+   const [books,{data:cats}]=await Promise.all([loadBooks(db,true),db.from('zarn_fin_categories').select('id,direction,name').order('name')]);
    const who=new Map((people??[]).map(c=>[c.id,c.company||c.name]));
-   const entries=(rows??[]).map(r=>({...r,invoice_id:null,source:'entry',contact:r.contact_id?who.get(r.contact_id)??'':''}));
-   const fromInvoices=(pays??[]).map(p=>{const inv=p.zarn_biz_invoices as unknown as {number:string;currency:string;contact_id:string}|null;
-    return {id:p.id,direction:'in',title:`Invoice ${inv?.number??''}`.trim(),amount:Number(p.amount),currency:inv?.currency??'NGN',paid_on:p.paid_on,category:'Customer payment',vendor:'',note:[p.method,p.note].filter(Boolean).join(' · '),contact_id:inv?.contact_id??null,invoice_id:p.invoice_id,bill_id:null,file_name:'',file_size:0,file_type:'',created_at:p.created_at,source:'invoice',contact:inv?.contact_id?who.get(inv.contact_id)??'':''};});
-   return Response.json({entries:[...entries,...fromInvoices].sort((x,y)=>y.paid_on.localeCompare(x.paid_on)||y.created_at.localeCompare(x.created_at)),contacts:(people??[]).map(c=>({id:c.id,name:c.company||c.name}))});
+   const entries=((rows??[]) as unknown as {contact_id:string|null;paid_on:string;created_at:string}[]).map(r=>({...r,invoice_id:null,source:'entry',contact:r.contact_id?who.get(r.contact_id)??'':''}));
+   const fromInvoices=(pays??[]).map(p=>{const inv=p.zarn_biz_invoices as unknown as {number:string;currency:string;contact_id:string}|null,px=p as unknown as {book_id?:string|null;wht_amount?:number};
+    return {book_id:px.book_id??null,wht_amount:Number(px.wht_amount??0),transfer_id:null,tax_amount:0,id:p.id,direction:'in',title:`Invoice ${inv?.number??''}`.trim(),amount:Number(p.amount),currency:inv?.currency??'NGN',paid_on:p.paid_on,category:'Customer payment',vendor:'',note:[p.method,p.note].filter(Boolean).join(' · '),contact_id:inv?.contact_id??null,invoice_id:p.invoice_id,bill_id:null,file_name:'',file_size:0,file_type:'',created_at:p.created_at,source:'invoice',contact:inv?.contact_id?who.get(inv.contact_id)??'':''};});
+   return Response.json({entries:[...entries,...fromInvoices].sort((x,y)=>y.paid_on.localeCompare(x.paid_on)||y.created_at.localeCompare(x.created_at)),contacts:(people??[]).map(c=>({id:c.id,name:c.company||c.name})),books:books??[],categories:cats??[]});
   }
   case 'entry_update':{
-   const {id:rowId,...v}=b;
-   const {error}=await db.from('zarn_biz_entries').update({...v,amount:Math.round(v.amount*100)/100}).eq('id',rowId);
+   const {id:rowId,book_id,tax_amount,...v}=b;
+   const {data:cur}=await db.from('zarn_biz_entries').select('id,transfer_id,import_ref').eq('id',rowId).maybeSingle();
+   const fin=cur!==null&&cur!==undefined&&'transfer_id' in cur;
+   if(fin&&(cur as {transfer_id:string|null}).transfer_id)return fail('This is a transfer between books. Delete it and record it again to change it.');
+   let book:string|null|undefined;
+   if(book_id!==undefined){try{book=book_id?await bookFor(db,v.currency,book_id):null;}catch(e){return fail((e as Error).message);}}
+   const extra=fin?{...(book!==undefined?{book_id:book}:{}),...(tax_amount!==undefined?{tax_amount:Math.round(tax_amount*100)/100}:{})}:{};
+   const {error}=await db.from('zarn_biz_entries').update({...v,...extra,amount:Math.round(v.amount*100)/100}).eq('id',rowId);
    return error?fail('Could not save.'):Response.json({ok:true});
   }
   case 'entry_delete':{
@@ -339,6 +354,15 @@ export async function POST(request:Request){
    const {data,error}=await db.from('zarn_bills').select('*').order('due_on',{nullsFirst:false});
    if(error)return fail('Bills aren’t set up yet. The database update still needs to be applied.',503);
    return Response.json({bills:data});
+  }
+  case 'bill_detail':{
+   const [{data:bill},{data:paid}]=await Promise.all([
+    db.from('zarn_bills').select('*').eq('id',b.id).maybeSingle(),
+    db.from('zarn_biz_entries').select(ENTRY_FIN).eq('bill_id',b.id).order('paid_on',{ascending:false}).limit(500).then(async r=>r.error?.code==='42703'?await db.from('zarn_biz_entries').select(ENTRY).eq('bill_id',b.id).order('paid_on',{ascending:false}).limit(500):r),
+   ]);
+   if(!bill)return fail('Bill not found.',404);
+   const [books,{data:cats}]=await Promise.all([loadBooks(db,true),db.from('zarn_fin_categories').select('id,direction,name').order('name')]);
+   return Response.json({bill,payments:paid??[],books:books??[],categories:cats??[]});
   }
   case 'bill_save':{
    const {id:rowId,...v}=b;

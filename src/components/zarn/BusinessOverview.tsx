@@ -10,7 +10,7 @@ import {sums} from './BizMoney';
 type Amt={amount:number;currency:string};
 export type Overview={today:string;weekAgo:string;in:Amt[];out:Amt[];owed:(Amt&{id:string;number:string;who:string;due:string})[];bills:{id:string;title:string;amount:number;currency:string;due_on:string}[];leads:{id:string;name:string;stage:string;value:number|null;currency:string;created_at:string}[]};
 // Business home inside ZARN: this month's money, what's owed, new leads and bills coming up.
-export default function BusinessOverview({data}:{data:Overview}){
+export default function BusinessOverview({data,books=[]}:{data:Overview;books?:{id:string;name:string;balance:number;currency:string;color:string}[]}){
  const {me}=useZarn();
  const net:Record<string,number>={},ins=sumBy(data.in),outs=sumBy(data.out);for(const c of new Set([...Object.keys(ins),...Object.keys(outs)]))net[c]=(ins[c]??0)-(outs[c]??0);
  const late=data.owed.filter(o=>o.due<data.today),fresh=data.leads.filter(l=>l.created_at>data.weekAgo);
@@ -22,6 +22,7 @@ export default function BusinessOverview({data}:{data:Overview}){
    <div><small>Net</small><b>{sums(net)}</b><span>this month</span></div>
    <div><small>Owed to us</small><b>{sums(sumBy(data.owed))}</b><span><Link href="/zarn/business/invoices">{late.length} overdue</Link></span></div>
   </div>
+  {books.length>0&&<div className="zf-books">{books.map(b=><Link key={b.id} href={`/zarn/business/books/${b.id}`} className="zf-book zf-book-mini"><span className="zf-book-name"><b><i style={{background:b.color}}/>{b.name}</b></span><span className="zf-book-bal"><small>Balance</small><b className={b.balance<0?'zb-out':''}>{b.balance<0?'−':''}{money(Math.abs(b.balance),b.currency)}</b></span></Link>)}</div>}
   <div className="zn-biz-grid">
    <section className="zn-card"><h3><Inbox size={15}/>Open deals <small className="zn-muted">{fresh.length} new this week</small></h3>
     {data.leads.length?<ul className="zn-rows">{data.leads.slice(0,6).map(l=>{const s=stageOf(l.stage);return <li key={l.id}><span className="zn-stage-dot" style={{background:s.color}}/><span><b>{l.name}</b><small>{s.label} · {ago(l.created_at)}</small></span>{l.value!=null&&<b>{money(l.value,l.currency)}</b>}<Link href="/zarn/business/deals">Open</Link></li>;})}</ul>:<p className="zn-note">No open deals. <Link className="zn-link" href="/zarn/business/deals">Add one</Link></p>}</section>

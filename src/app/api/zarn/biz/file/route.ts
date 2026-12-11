@@ -2,6 +2,7 @@ import {serviceClient} from '@/lib/supabase/server';
 import {zarnMember} from '@/lib/zarn-server';
 import {getPrivate,putPrivate,r2Configured} from '@/lib/r2';
 import {nextBillDate,type BillRepeat} from '@/lib/biz';
+import {bookFor} from '@/lib/fin-server';
 // Adds a money entry (with an optional receipt file kept privately in R2), or pays a bill. Files are served only through here.
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const day=/^\d{4}-\d{2}-\d{2}$/;
@@ -24,12 +25,20 @@ export async function POST(request:Request){
   const key=await putPrivate(`zarn/business/${paid_on.slice(0,7)}/${crypto.randomUUID()}-${name}`,new Uint8Array(await upload.arrayBuffer()),upload.type||'application/octet-stream',name);
   return {file_key:key,file_name:name,file_size:upload.size,file_type:upload.type||''};
  };
+ const tax=Math.max(0,Math.min(amount,Number(s('tax_amount'))||0));
+ // Book and tax columns come with the Finance database update; before it, the entry is saved without them.
+ const insert=async(row:Record<string,unknown>)=>{
+  const book=await bookFor(db,String(row.currency),uuid.test(s('book_id'))?s('book_id'):null).catch((e:Error)=>{throw Object.assign(e,{user:true});});
+  let {error}=await db.from('zarn_biz_entries').insert({...row,book_id:book,tax_amount:Math.round(tax*100)/100});
+  if(error?.code==='42703'||error?.code==='42P01')({error}=await db.from('zarn_biz_entries').insert(row));
+  return error;
+ };
  try{
   if(s('kind')==='pay_bill'){
    const billId=s('bill_id');if(!uuid.test(billId))return fail('Not found.',404);
    const {data:bill}=await db.from('zarn_bills').select('*').eq('id',billId).maybeSingle();if(!bill)return fail('That bill is gone.',404);
    const f=await store();
-   const {error}=await db.from('zarn_biz_entries').insert({direction:'out',title:bill.title,vendor:bill.vendor,category:bill.category,amount:Math.round(amount*100)/100,currency:bill.currency,paid_on,bill_id:bill.id,note:s('note'),...f,created_by:me.user_id});
+   const error=await insert({direction:'out',title:bill.title,vendor:bill.vendor,category:bill.category,amount:Math.round(amount*100)/100,currency:bill.currency,paid_on,bill_id:bill.id,note:s('note'),...f,created_by:me.user_id});
    if(error)throw new Error(error.message);
    // A repeating bill moves to its next date; a one-off is done.
    const next=bill.due_on?nextBillDate(bill.due_on,bill.repeat as BillRepeat,bill.start_on):null;
@@ -40,10 +49,10 @@ export async function POST(request:Request){
   if(direction!=='in'&&direction!=='out')return fail('Choose money in or money out.');
   if(!title)return fail('Say what it was for.');
   const f=await store();
-  const {error}=await db.from('zarn_biz_entries').insert({direction,title,amount:Math.round(amount*100)/100,currency:s('currency',4)||'NGN',paid_on,category:s('category',60),vendor:s('vendor',160),note:s('note'),contact_id:uuid.test(contact)?contact:null,...f,created_by:me.user_id});
+  const error=await insert({direction,title,amount:Math.round(amount*100)/100,currency:s('currency',4)||'NGN',paid_on,category:s('category',60),vendor:s('vendor',160),note:s('note'),contact_id:uuid.test(contact)?contact:null,...f,created_by:me.user_id});
   if(error)throw new Error(error.message);
   return Response.json({ok:true});
- }catch{return fail('Could not save. Try again.',502);}
+ }catch(e){return (e as {user?:boolean}).user?fail((e as Error).message):fail('Could not save. Try again.',502);}
 }
 export async function GET(request:Request){
  const me=await zarnMember();if(!me||me.account_type==='guest'||!me.zarnAdmin)return new Response('Not found',{status:404});

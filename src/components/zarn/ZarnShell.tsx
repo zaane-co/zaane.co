@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 import {deliverDrop,hasDropTarget,isFileDrag} from './drop';
 import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
-import {HardDrive,BookUser,StickyNote,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,PieChart,Gauge,Activity,CalendarDays} from 'lucide-react';
+import {HardDrive,BookUser,StickyNote,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,BarChart3,Tags,PieChart,Gauge,Activity,CalendarDays} from 'lucide-react';
 import {useAdminTheme,writeTheme} from '@/lib/admin-theme';
 import {useZarn} from './ZarnProvider';
 import {Avatar} from './format';
@@ -217,6 +217,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
      {area==='finance'&&<>
       {section('finbooks','Books',<>
        {link('/zarn/business',<PieChart size={15}/>,'Overview')}
+       {link('/zarn/business/books',<Landmark size={15}/>,'Books',0,false)}
        {link('/zarn/business/money',<Wallet size={15}/>,'Money')}
       </>)}
       {section('finin','Money in',<>
@@ -225,6 +226,10 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
       {section('finout','Money out',<>
        {link('/zarn/business/bills',<CalendarClock size={15}/>,'Bills')}
        {link('/zarn/business/receipts',<Receipt size={15}/>,'Receipts')}
+      </>)}
+      {section('fininsight','Insight',<>
+       {link('/zarn/business/reports',<BarChart3 size={15}/>,'Reports')}
+       {link('/zarn/business/categories',<Tags size={15}/>,'Categories')}
       </>)}
       <p className="zn-nav-note">Finance covers the Business side: what you invoice, what you spend, and what’s in the bank.</p>
      </>}

@@ -6,11 +6,11 @@ export const dynamic='force-dynamic';
 export default async function Page(){
  const me=await zarnMember();if(!me)redirect('/zarn/login');
  if(me.account_type==='guest'||!me.zarnAdmin)redirect('/zarn');
- const db=serviceClient(),month=new Date().toISOString().slice(0,8)+'01';
+ const db=serviceClient(),d=new Date();d.setUTCMonth(d.getUTCMonth()-11,1);const since=d.toISOString().slice(0,10);
  const [{data},{data:pays}]=await Promise.all([
   db.from('zarn_biz_invoices').select('*,zarn_biz_contacts(name,company)').order('created_at',{ascending:false}).limit(1000),
-  db.from('zarn_biz_payments').select('amount,zarn_biz_invoices(currency)').gte('paid_on',month),
+  db.from('zarn_biz_payments').select('amount,paid_on,zarn_biz_invoices(currency)').gte('paid_on',since).limit(20000),
  ]);
  const rows=(data??[]).map(r=>{const l=r.zarn_biz_contacts as unknown as {name:string;company:string}|null;return {...r,client:l?.company||l?.name||''} as InvRow;});
- return <InvoiceList invoices={rows} collected={(pays??[]).map(p=>({amount:Number(p.amount),currency:(p.zarn_biz_invoices as unknown as {currency:string}|null)?.currency??'NGN'}))}/>;
+ return <InvoiceList invoices={rows} payments={(pays??[]).map(p=>({amount:Number(p.amount),paid_on:p.paid_on,currency:(p.zarn_biz_invoices as unknown as {currency:string}|null)?.currency??'NGN'}))}/>;
 }

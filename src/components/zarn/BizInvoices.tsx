@@ -1,15 +1,16 @@
 'use client';
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
-import {ArrowLeft,Ban,Check,Copy,CopyPlus,FileText,Plus,Printer,RotateCcw,Search,Send,Trash2,Wallet,X} from 'lucide-react';
+import {BarChart3,Users,ArrowLeft,Ban,Check,Copy,CopyPlus,FileText,Plus,Printer,RotateCcw,Search,Send,Trash2,Wallet,X} from 'lucide-react';
 import {currencies,paymentMethods,invoiceTotals,invoiceState,invoiceStateStyle,money,fmtDate,type InvoiceItem,type Payment} from '@/lib/crm';
 import {pickAccount,type BankAccount} from '@/lib/bank';
 import {lagosToday} from '@/lib/zarn-care';
 import {sumBy,contactName,type Contact} from '@/lib/biz';
 import {Modal} from './Dialogs';
 import {useConfirm} from './ConfirmProvider';
-import {sums,bizApi} from './BizMoney';
+import {sums,bizApi,finApi} from './BizMoney';
+import {monthsBetween,shortMonth,type Book} from '@/lib/fin';
 
 export type BizInvoice={id:string;contact_id:string;number:string;status:'draft'|'sent'|'paid'|'void';currency:string;issue_date:string;due_date:string;items:InvoiceItem[];tax_rate:number;discount:number;subtotal:number;total:number;amount_paid:number;notes:string;bank_account_id:string|null;public_token:string;sent_at:string|null;paid_at:string|null;created_at:string;updated_at:string};
 type Invoice=BizInvoice;
@@ -18,8 +19,10 @@ const Badge=({i}:{i:Pick<Invoice,'status'|'due_date'|'total'|'amount_paid'>})=>{
 const FILTERS=[['all','All'],['draft','Drafts'],['unpaid','Unpaid'],['overdue','Overdue'],['paid','Paid']] as const;
 
 // Every invoice, with what's owed and what's late at the top.
-export function InvoiceList({invoices,collected}:{invoices:InvRow[];collected:{amount:number;currency:string}[]}){
- const [f,setF]=useState<typeof FILTERS[number][0]>('all'),[q,setQ]=useState('');
+export type PaidRow={amount:number;currency:string;paid_on:string};
+export function InvoiceList({invoices,payments}:{invoices:InvRow[];payments:PaidRow[]}){
+ const [f,setF]=useState<typeof FILTERS[number][0]>('all'),[q,setQ]=useState(''),[view,setView]=useState<'list'|'clients'|'revenue'>('list');
+ const thisMonth=lagosToday().slice(0,7),collected=payments.filter(p=>p.paid_on.startsWith(thisMonth));
  const owed=invoices.filter(i=>i.status==='sent'),late=owed.filter(i=>invoiceState(i)==='overdue');
  const due=(l:InvRow[])=>sumBy(l.map(i=>({amount:Number(i.total)-Number(i.amount_paid),currency:i.currency})));
  const list=invoices.filter(i=>{const s=invoiceState(i);
@@ -34,15 +37,53 @@ export function InvoiceList({invoices,collected}:{invoices:InvRow[];collected:{a
    <div><small>Collected this month</small><b className="zb-in">{sums(sumBy(collected))}</b><span>from recorded payments</span></div>
    <div><small>Drafts</small><b>{invoices.filter(i=>i.status==='draft').length}</b><span>not sent yet</span></div>
   </div>
-  <section className="zn-card zb-list-card zb-pad">
+  <div className="zf-tabs zb-pad-x">{([['list','Invoices',FileText],['clients','Clients',Users],['revenue','Revenue',BarChart3]] as const).map(([k,l,I])=><button key={k} type="button" className={view===k?'is-on':''} onClick={()=>setView(k)}><I size={15}/>{l}</button>)}</div>
+  {view==='clients'&&<InvoiceClients invoices={invoices}/>}
+  {view==='revenue'&&<InvoiceRevenue invoices={invoices} payments={payments}/>}
+  {view==='list'&&<section className="zn-card zb-list-card zb-pad">
    <div className="zb-filter">{FILTERS.map(([k,l])=><button key={k} type="button" className={f===k?'is-on':''} onClick={()=>setF(k)}>{l}</button>)}
     <label className="zb-search"><Search size={14}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search number or client"/></label></div>
    {!list.length?<p className="zn-note">{invoices.length?'No invoices match.':'No invoices yet. Make your first one.'}</p>:
     <ul className="zb-rows">{list.map(i=><li key={i.id} className="is-link"><Link href={`/zarn/business/invoices/${i.id}`} className="zb-rowlink">
      <span className="zb-main"><b>{i.number} · {i.client||'Contact'}</b><small>Issued {fmtDate(i.issue_date)} · due {fmtDate(i.due_date)}</small></span>
      <Badge i={i}/><span className="zb-amt">{money(Number(i.total),i.currency)}{i.status==='sent'&&Number(i.amount_paid)>0&&<small>{money(Number(i.total)-Number(i.amount_paid),i.currency)} left</small>}</span></Link></li>)}</ul>}
-  </section>
+  </section>}
  </div></div>;
+}
+
+// Who we bill: totals per client across every invoice that went out.
+function InvoiceClients({invoices}:{invoices:InvRow[]}){
+ const [q,setQ]=useState('');
+ const rows=useMemo(()=>{const m=new Map<string,{id:string;name:string;currency:string;count:number;billed:number;paid:number;owed:number;late:number;last:string}>();
+  for(const i of invoices){if(i.status==='draft'||i.status==='void')continue;const k=`${i.contact_id}:${i.currency}`,r=m.get(k)??{id:i.contact_id,name:i.client||'Contact',currency:i.currency,count:0,billed:0,paid:0,owed:0,late:0,last:''};
+   r.count++;r.billed+=Number(i.total);r.paid+=Number(i.amount_paid);if(i.status==='sent'){const left=Number(i.total)-Number(i.amount_paid);r.owed+=left;if(invoiceState(i)==='overdue')r.late+=left;}if(i.issue_date>r.last)r.last=i.issue_date;m.set(k,r);}
+  return [...m.values()].sort((a,b)=>b.billed-a.billed);},[invoices]);
+ const t=q.trim().toLowerCase(),list=rows.filter(r=>!t||r.name.toLowerCase().includes(t));
+ return <section className="zn-card zb-list-card zb-pad">
+  <div className="zb-filter"><label className="zb-search"><Search size={14}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search clients"/></label></div>
+  {!list.length?<p className="zn-note">{rows.length?'No clients match.':'Clients show here once their first invoice is sent.'}</p>:
+   <div className="zf-table" data-lenis-prevent><table><thead><tr><th>Client</th><th className="is-num">Invoices</th><th className="is-num">Billed</th><th className="is-num">Paid</th><th className="is-num">Owed</th><th>Last invoice</th></tr></thead>
+    <tbody>{list.map(r=><tr key={`${r.id}:${r.currency}`}><td><Link href={`/zarn/business/contacts/${r.id}`} className="zb-plain"><b>{r.name}</b></Link></td><td className="is-num">{r.count}</td><td className="is-num">{money(r.billed,r.currency)}</td><td className="is-num zb-in">{money(r.paid,r.currency)}</td>
+     <td className={`is-num${r.late>0?' zb-out':''}`}>{r.owed>0?money(r.owed,r.currency):'Nothing'}{r.late>0&&<small> · {money(r.late,r.currency)} late</small>}</td><td>{fmtDate(r.last)}</td></tr>)}</tbody></table></div>}
+ </section>;
+}
+
+// Money invoiced and collected, month by month for the last year.
+function InvoiceRevenue({invoices,payments}:{invoices:InvRow[];payments:PaidRow[]}){
+ const curs=[...new Set([...payments.map(p=>p.currency),...invoices.map(i=>i.currency)])];
+ const [cur,setCur]=useState(curs.includes('NGN')?'NGN':curs[0]??'NGN');
+ const today=lagosToday(),start=(()=>{const d=new Date(`${today.slice(0,7)}-01T12:00:00Z`);d.setUTCMonth(d.getUTCMonth()-11);return d.toISOString().slice(0,10);})();
+ const months=monthsBetween(start,today);
+ const data=months.map(m=>({m,billed:invoices.filter(i=>i.currency===cur&&i.status!=='draft'&&i.status!=='void'&&i.issue_date.startsWith(m)).reduce((a,i)=>a+Number(i.total),0),got:payments.filter(p=>p.currency===cur&&p.paid_on.startsWith(m)).reduce((a,p)=>a+p.amount,0)}));
+ const max=Math.max(1,...data.map(d=>Math.max(d.billed,d.got))),got=data.reduce((a,d)=>a+d.got,0),billed=data.reduce((a,d)=>a+d.billed,0);
+ const best=data.reduce((a,d)=>d.got>a.got?d:a,data[0]);
+ return <section className="zn-card zb-pad">
+  <div className="zf-chart-head"><div><h3>Last 12 months</h3><p className="zn-note">Invoiced {money(billed,cur)} · collected {money(got,cur)}{best&&best.got>0?` · best month ${shortMonth(best.m)}`:''}</p></div>
+   {curs.length>1&&<select className="zn-input zb-month" value={cur} onChange={e=>setCur(e.target.value)} aria-label="Currency">{curs.map(c=><option key={c}>{c}</option>)}</select>}</div>
+  <div className="zf-bars">{data.map(d=><div key={d.m} title={`${shortMonth(d.m)}: invoiced ${money(d.billed,cur)}, collected ${money(d.got,cur)}`}>
+   <span><i className="is-a" style={{height:`${d.billed/max*100}%`}}/><i className="is-in" style={{height:`${d.got/max*100}%`}}/></span><small>{shortMonth(d.m)}</small></div>)}</div>
+  <div className="zf-legend"><span><i className="is-a"/>Invoiced</span><span><i className="is-in"/>Collected</span></div>
+ </section>;
 }
 
 type C=Pick<Contact,'id'|'name'|'company'|'email'>;
@@ -124,7 +165,7 @@ export function InvoiceEditor({invoice,payments=[],clients,accounts,emailReady,o
    </section>
    {invoice&&<aside className="zb-inv-side">
     <section className="zn-card"><h3>Payments</h3>
-     {payments.length?<ul className="zb-rows">{payments.map(p=><li key={p.id}><span className="zb-main"><b>{money(Number(p.amount),invoice.currency)}</b><small>{fmtDate(p.paid_on)} · {p.method}{p.note?` · ${p.note}`:''}</small></span>
+     {payments.length?<ul className="zb-rows">{payments.map(p=><li key={p.id}><span className="zb-main"><b>{money(Number(p.amount),invoice.currency)}</b><small>{fmtDate(p.paid_on)} · {p.method}{Number((p as {wht_amount?:number}).wht_amount??0)>0?` · ${money(Number((p as {wht_amount?:number}).wht_amount),invoice.currency)} WHT withheld`:''}{p.note?` · ${p.note}`:''}</small></span>
       <button type="button" className="zb-ic" aria-label="Delete payment" onClick={async()=>{if(await confirm({title:'Delete this payment?',confirm:'Delete',danger:true}))void run('pay',()=>bizApi({action:'payment_delete',id:p.id}));}}><Trash2 size={15}/></button></li>)}</ul>:<p className="zn-note">No payments recorded yet.</p>}
      {invoice.status==='sent'&&<button type="button" className="zn-btn" onClick={()=>setPayOpen(true)}><Wallet size={15}/>Record payment</button>}
     </section>
@@ -144,14 +185,22 @@ export function InvoiceEditor({invoice,payments=[],clients,accounts,emailReady,o
  </div></div>;
 }
 
-function PaymentDialog({invoice,onClose,onSave}:{invoice:Invoice;onClose:()=>void;onSave:(v:{amount:number;paid_on:string;method:string;note?:string})=>Promise<void>}){
+function PaymentDialog({invoice,onClose,onSave}:{invoice:Invoice;onClose:()=>void;onSave:(v:{amount:number;paid_on:string;method:string;note?:string;book_id?:string;wht_amount?:number})=>Promise<void>}){
  const left=Math.max(0,Number(invoice.total)-Number(invoice.amount_paid));
  const [amount,setAmount]=useState(String(left)),[paid,setPaid]=useState(lagosToday()),[method,setMethod]=useState(paymentMethods[0]),[note,setNote]=useState(''),[busy,setBusy]=useState(false);
- return <Modal title="Record a payment" onClose={onClose}><form className="zn-modal-body" onSubmit={async e=>{e.preventDefault();setBusy(true);await onSave({amount:Number(amount.replace(/,/g,'')),paid_on:paid,method,...(note.trim()?{note:note.trim()}:{})});setBusy(false);}}>
+ const [books,setBooks]=useState<Book[]>([]),[book,setBook]=useState(''),[wht,setWht]=useState('');
+ useEffect(()=>{void finApi<{books:Book[]}>({action:'books'}).then(d=>{const l=d.books.filter(b=>!b.archived_at&&b.currency===invoice.currency);setBooks(l);setBook(l[0]?.id??'');}).catch(()=>{});},[invoice.currency]);
+ // Withholding tax: the client keeps part and pays the rest, so what landed is the amount minus the WHT.
+ const w=Number(wht.replace(/,/g,''))||0;
+ return <Modal title="Record a payment" onClose={onClose}><form className="zn-modal-body" onSubmit={async e=>{e.preventDefault();setBusy(true);await onSave({amount:Number(amount.replace(/,/g,'')),paid_on:paid,method,...(note.trim()?{note:note.trim()}:{}),...(books.length?{book_id:book,wht_amount:w}:{})});setBusy(false);}}>
   <p className="zn-note">{money(left,invoice.currency)} is still owed on {invoice.number}.</p>
   <div className="zn-form-row"><label className="zn-label">Amount ({invoice.currency})<input className="zn-input" inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} autoFocus/></label>
    <label className="zn-label">Paid on<input className="zn-input" type="date" value={paid} onChange={e=>setPaid(e.target.value)}/></label></div>
-  <label className="zn-label">Method<select className="zn-input" value={method} onChange={e=>setMethod(e.target.value)}>{paymentMethods.map(m=><option key={m}>{m}</option>)}</select></label>
+  <div className="zn-form-row"><label className="zn-label">Method<select className="zn-input" value={method} onChange={e=>setMethod(e.target.value)}>{paymentMethods.map(m=><option key={m}>{m}</option>)}</select></label>
+   {books.length>0&&<label className="zn-label">Landed in<select className="zn-input" value={book} onChange={e=>setBook(e.target.value)}>{books.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}</div>
+  {books.length>0&&<label className="zn-label">Withholding tax deducted <small>optional; the amount above is what actually landed</small>
+   <span className="zf-inline"><input className="zn-input" inputMode="decimal" value={wht} onChange={e=>setWht(e.target.value)} placeholder="0"/>{[5,10].map(r=><button key={r} type="button" className="zn-btn" onClick={()=>{const a=Number(amount.replace(/,/g,''))||0;const tw=Math.round(a*r/(100-r)*100)/100;setWht(String(tw));}}>{r}%</button>)}</span></label>}
+  {w>0&&<p className="zn-note">Counts as {money((Number(amount.replace(/,/g,''))||0)+w,invoice.currency)} paid on the invoice: {money(Number(amount.replace(/,/g,''))||0,invoice.currency)} received and {money(w,invoice.currency)} withheld.</p>}
   <label className="zn-label">Note <small>optional</small><input className="zn-input" value={note} maxLength={500} onChange={e=>setNote(e.target.value)} placeholder="e.g. transfer reference"/></label>
   <div className="zn-modal-foot"><button type="button" className="zn-btn" onClick={onClose}>Cancel</button><button type="submit" className="zn-btn is-primary" disabled={busy}>{busy?'Saving…':'Record payment'}</button></div>
  </form></Modal>;
