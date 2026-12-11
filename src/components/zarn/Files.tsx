@@ -17,7 +17,7 @@ type Kind='all'|'images'|'voice'|'documents'|'other';
 type Scope='all'|'mine'|'shared'|'chats';
 const PRIVATE='private';
 const isAudio=(a:ZAttachment)=>a.type.startsWith('audio/');
-const isImage=(a:ZAttachment)=>a.type.startsWith('image/')&&a.type!=='image/svg+xml';
+const isImage=(a:ZAttachment)=>a.type.startsWith('image/');
 const isDoc=(a:ZAttachment)=>/pdf|word|document|sheet|excel|presentation|powerpoint|text\//.test(a.type)||/\.(pdf|docx?|xlsx?|pptx?|csv|txt|md)$/i.test(a.name);
 const size=(n:number)=>n>1024*1024?`${(n/1024/1024).toFixed(1)} MB`:`${Math.max(1,Math.round(n/1024))} KB`;
 type FileRow={id:string;owner_id:string;name:string;size:number;type:string;key:string;created_at:string};

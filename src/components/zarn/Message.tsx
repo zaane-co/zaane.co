@@ -72,7 +72,7 @@ export default function Message({m,reactions,compact,inThread,onThread,receipt}:
    {m.body&&!m.deleted_at&&!editing&&m.kind==='user'&&(()=>{const u=firstLink(m.body);if(!u)return null;const dl=driveLink(u);return dl?<DriveCard url={u} target={dl}/>:<LinkPreview url={u}/>;})()}
    {m.kind==='crm'&&<CrmEvent m={m}/>}
    {m.kind!=='crm'&&m.lead_id&&<LeadCard id={m.lead_id}/>}
-   {m.attachments.length>0&&<div className="zn-files">{m.attachments.map((a,i)=>a.type.startsWith('image/')&&a.type!=='image/svg+xml'
+   {m.attachments.length>0&&<div className="zn-files">{m.attachments.map((a,i)=>a.type.startsWith('image/')
     ?<button type="button" key={i} className="zn-image" aria-label={`Open ${a.name}`} onClick={()=>setViewer(i)}><img src={`/api/zarn/files?m=${m.id}&i=${i}`} alt={a.name} loading="lazy"/></button>
     :a.type.startsWith('audio/')?<VoicePlayer key={i} messageId={m.id} index={i} att={a}/>
     :docKind(a)?<button type="button" key={i} className="zn-file" onClick={()=>setDoc(i)}><FileText size={18}/><span><b>{a.name}</b><small>{(a.size/1024).toFixed(a.size>1024*1024?0:1)} KB · Click to preview</small></span><Download size={15}/></button>
@@ -184,7 +184,7 @@ function CrmEvent({m}:{m:ZMessage}){
 
 // In-app photo viewer: full screen, close, download, previous/next across the message's images. Esc and arrow keys work.
 function Viewer({m,index,onIndex,onClose}:{m:ZMessage;index:number;onIndex:(i:number)=>void;onClose:()=>void}){
- const imgs=m.attachments.map((a,i)=>({a,i})).filter(x=>x.a.type.startsWith('image/')&&x.a.type!=='image/svg+xml');
+ const imgs=m.attachments.map((a,i)=>({a,i})).filter(x=>x.a.type.startsWith('image/'));
  const pos=Math.max(0,imgs.findIndex(x=>x.i===index)),cur=imgs[pos]!;
  const go=(d:number)=>{const n=imgs[(pos+d+imgs.length)%imgs.length];if(n)onIndex(n.i);};
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose();if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);});

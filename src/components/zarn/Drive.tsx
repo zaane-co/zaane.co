@@ -26,7 +26,7 @@ type ListView='shared'|'recent'|'starred'|'trash'|'chats';
 
 const size=(n=0)=>n>1024*1024?`${(n/1024/1024).toFixed(1)} MB`:`${Math.max(1,Math.round(n/1024))} KB`;
 const ext=(n:string)=>(n.includes('.')?n.split('.').pop()!:'file').slice(0,4).toUpperCase();
-const isImage=(t='')=>t.startsWith('image/')&&t!=='image/svg+xml';
+const isImage=(t='')=>t.startsWith('image/');
 const loadPref=<T extends string>(k:string,d:T):T=>{try{return (localStorage.getItem(k) as T)||d;}catch{return d;}};
 const savePref=(k:string,v:string)=>{try{localStorage.setItem(k,v);}catch{}};
 

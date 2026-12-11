@@ -4,7 +4,8 @@ import {deleteFile,getPrivate,headPrivate,putPrivate,r2Configured,signGet,signPu
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Vercel caps request bodies at 4.5 MB; images are shrunk in the browser first.
 const MAX=4*1024*1024;
-const blocked=/\.(html?|svg|js|mjs|xhtml|xml|exe|bat|cmd|sh|msi|dmg|app|php)$/i;
+// SVG is allowed: it is only ever shown through <img> (scripts never run there) and downloads as an attachment.
+const blocked=/\.(html?|js|mjs|xhtml|xml|exe|bat|cmd|sh|msi|dmg|app|php)$/i;
 const inlineTypes=['image/jpeg','image/png','image/webp','image/gif','image/avif','application/pdf'];
 // Upload a file into a channel the member belongs to. The message that references it is posted by the client.
 const BIG=5*1024*1024*1024;
