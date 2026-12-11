@@ -31,7 +31,7 @@ import CallProvider from './CallProvider';
 import {ChannelRow,ShellCtx,useNav,type Dialog} from './nav';
 
 type Area='chat'|'business'|'finance'|'performance'|'clients'|'projects'|'drive'|'mail';
-const areaOf=(p:string):Area=>p.startsWith('/zarn/performance')?'performance':p.startsWith('/zarn/mail')?'mail':p.startsWith('/zarn/drive')||p.startsWith('/zarn/docs')||p.startsWith('/zarn/sheets')||p.startsWith('/zarn/forms')?'drive':p.startsWith('/zarn/projects')?'projects':p.startsWith('/zarn/clients')||p.startsWith('/zarn/crm')||p.startsWith('/zarn/business/clients')?'clients':p==='/zarn/business'||/^\/zarn\/business\/(invoices|money|receipts|bills)(\/|$)/.test(p)?'finance':p.startsWith('/zarn/business')?'business':'chat';
+const areaOf=(p:string):Area=>p.startsWith('/zarn/performance')?'performance':p.startsWith('/zarn/mail')?'mail':p.startsWith('/zarn/drive')||p.startsWith('/zarn/docs')||p.startsWith('/zarn/sheets')||p.startsWith('/zarn/forms')?'drive':p.startsWith('/zarn/projects')?'projects':p.startsWith('/zarn/clients')||p.startsWith('/zarn/crm')||p.startsWith('/zarn/business/clients')?'clients':p==='/zarn/business'||/^\/zarn\/business\/(invoices|money|receipts|bills|books|reports|categories)(\/|$)/.test(p)?'finance':p.startsWith('/zarn/business')?'business':'chat';
 // Phone tab roots (tab bar visible). Inside a conversation the tab bar hides and a back arrow shows instead.
 const tabs=['/zarn/home','/zarn/todos','/zarn/drive','/zarn/projects','/zarn/clients'];
 

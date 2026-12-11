@@ -9,6 +9,7 @@ import {lagosToday,fmtDay} from '@/lib/zarn-care';
 import {Modal} from './Dialogs';
 import {useConfirm} from './ConfirmProvider';
 import {bizApi,finApi,sums,type MoneyRow} from './BizMoney';
+import {FinTabs} from './FinBooks';
 import {catNames,type Book,type Category} from '@/lib/fin';
 
 const days=(d:string,today:string)=>Math.round((Date.parse(d)-Date.parse(today))/864e5);
@@ -41,6 +42,7 @@ export default function BizBills(){
  return <div className="zn-page"><div className="zn-scroll" data-lenis-prevent>
   <header className="zn-page-head zb-head"><div><h1><CalendarClock size={20}/>Bills</h1><p>What we owe and when. Admins get a reminder two days before a bill is due.</p></div>
    <div className="zb-acts"><button type="button" className="zn-btn is-primary" onClick={()=>setEdit('new')}><Plus size={15}/>Add bill</button></div></header>
+  <div className="zb-pad-x"><FinTabs on="bills"/></div>
   {err&&<p className="zb-err" role="alert">{err}</p>}{flash&&<p className="zb-flash" role="status">{flash}</p>}
   <div className="zn-crm-stats">
    <div><small>Overdue</small><b className={overdue.length?'zb-out':''}>{overdue.length}</b><span>{overdue.length?sums(sumBy(overdue)):'All caught up'}</span></div>

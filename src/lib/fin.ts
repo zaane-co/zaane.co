@@ -14,7 +14,7 @@ export type Book={id:string;name:string;kind:BookKind;bank:string;account_number
 export type Category={id:string;direction:'in'|'out';name:string;uses?:number};
 
 // One line in a book: an entry, or a payment on an invoice. `balance` is the book's balance after it.
-export type Line={id:string;source:'entry'|'invoice';direction:'in'|'out';title:string;amount:number;currency:string;paid_on:string;category:string;vendor:string;note:string;
+export type Line={id:string;book_id?:string|null;source:'entry'|'invoice';direction:'in'|'out';title:string;amount:number;currency:string;paid_on:string;category:string;vendor:string;note:string;
  contact:string;contact_id:string|null;invoice_id:string|null;bill_id:string|null;transfer_id:string|null;import_ref:string|null;tax_amount:number;wht_amount:number;
  file_name:string;created_at:string;balance?:number};
 

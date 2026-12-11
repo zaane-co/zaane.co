@@ -17,6 +17,7 @@ const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('book_delete'),id}),
  z.object({action:z.literal('book_order'),ids:z.array(id).max(200)}),
  z.object({action:z.literal('ledger'),id}),
+ z.object({action:z.literal('overview')}),
  z.object({action:z.literal('transfer'),from:id,to:id,amount:money.refine(n=>n>0,'Enter the amount.'),to_amount:money.optional(),paid_on:day,note:z.string().trim().max(500).default('')}),
  z.object({action:z.literal('transfer_delete'),transfer_id:id}),
  z.object({action:z.literal('categories')}),
@@ -32,23 +33,26 @@ const notReady=()=>fail('Finance isn’t set up yet. The database update still n
 type Db=ReturnType<typeof serviceClient>;
 
 // Every line in a book, oldest first with the running balance, then returned newest first.
-async function ledger(db:Db,bookId:string){
+async function ledger(db:Db,bookId:string|null){
  const [{data:bk},{data:ent,error},{data:pays},{data:people}]=await Promise.all([
-  db.from('zarn_fin_books').select('id,opening_balance,currency').eq('id',bookId).maybeSingle(),
-  db.from('zarn_biz_entries').select('id,direction,title,amount,currency,paid_on,category,vendor,note,contact_id,bill_id,transfer_id,import_ref,tax_amount,file_name,created_at').eq('book_id',bookId).order('paid_on').order('created_at').limit(20000),
-  db.from('zarn_biz_payments').select('id,amount,paid_on,method,note,created_at,invoice_id,wht_amount,zarn_biz_invoices(number,currency,contact_id)').eq('book_id',bookId).limit(20000),
+  bookId?db.from('zarn_fin_books').select('id,opening_balance,currency').eq('id',bookId).then(r=>r):db.from('zarn_fin_books').select('id,opening_balance,currency'),
+  (bookId?db.from('zarn_biz_entries').select('id,book_id,direction,title,amount,currency,paid_on,category,vendor,note,contact_id,bill_id,transfer_id,import_ref,tax_amount,file_name,created_at').eq('book_id',bookId):db.from('zarn_biz_entries').select('id,book_id,direction,title,amount,currency,paid_on,category,vendor,note,contact_id,bill_id,transfer_id,import_ref,tax_amount,file_name,created_at')).order('paid_on').order('created_at').limit(20000),
+  (bookId?db.from('zarn_biz_payments').select('id,book_id,amount,paid_on,method,note,created_at,invoice_id,wht_amount,zarn_biz_invoices(number,currency,contact_id)').eq('book_id',bookId):db.from('zarn_biz_payments').select('id,book_id,amount,paid_on,method,note,created_at,invoice_id,wht_amount,zarn_biz_invoices(number,currency,contact_id)')).limit(20000),
   db.from('zarn_biz_contacts').select('id,name,company'),
  ]);
- if(error||!bk)return null;
+ const bks=(bk??[]) as {id:string;opening_balance:number;currency:string}[];
+ if(error||(bookId&&!bks.length))return null;
+ const cur0=bks[0]?.currency??'NGN';
  const who=new Map((people??[]).map(c=>[c.id,c.company||c.name]));
  const lines:Line[]=[
   ...(ent??[]).map(e=>({...e,amount:Number(e.amount),tax_amount:Number(e.tax_amount),wht_amount:0,source:'entry' as const,invoice_id:null,contact:e.contact_id?who.get(e.contact_id)??'':''} as Line)),
   ...(pays??[]).map(p=>{const inv=p.zarn_biz_invoices as unknown as {number:string;currency:string;contact_id:string}|null;
-   return {id:p.id,source:'invoice',direction:'in',title:`Invoice ${inv?.number??''}`.trim(),amount:Number(p.amount),currency:inv?.currency??bk.currency,paid_on:p.paid_on,category:'Customer payment',vendor:'',note:[p.method,p.note].filter(Boolean).join(' · '),
+   return {id:p.id,source:'invoice',direction:'in',title:`Invoice ${inv?.number??''}`.trim(),amount:Number(p.amount),currency:inv?.currency??cur0,book_id:p.book_id,paid_on:p.paid_on,category:'Customer payment',vendor:'',note:[p.method,p.note].filter(Boolean).join(' · '),
     contact:inv?.contact_id?who.get(inv.contact_id)??'':'',contact_id:inv?.contact_id??null,invoice_id:p.invoice_id,bill_id:null,transfer_id:null,import_ref:null,tax_amount:0,wht_amount:Number(p.wht_amount??0),file_name:'',created_at:p.created_at} as Line;}),
  ].sort((a,b)=>a.paid_on.localeCompare(b.paid_on)||a.created_at.localeCompare(b.created_at));
- let bal=Number(bk.opening_balance);
- for(const l of lines){bal+=l.direction==='in'?l.amount:-l.amount;l.balance=r2(bal);}
+ // Each book keeps its own running balance; lines outside any book get none.
+ const bal=new Map(bks.map(b=>[b.id,Number(b.opening_balance)]));
+ for(const l of lines){if(!l.book_id||!bal.has(l.book_id))continue;const v=bal.get(l.book_id)!+(l.direction==='in'?l.amount:-l.amount);bal.set(l.book_id,v);l.balance=r2(v);}
  return lines.reverse();
 }
 
@@ -94,6 +98,11 @@ export async function POST(request:Request){
   }
   case 'ledger':{
    const lines=await ledger(db,b.id);if(!lines)return fail('Book not found.',404);
+   const [books,{data:cats},{data:people}]=await Promise.all([loadBooks(db),db.from('zarn_fin_categories').select('id,direction,name').order('name'),db.from('zarn_biz_contacts').select('id,name,company').order('name')]);
+   return Response.json({lines,books,categories:cats??[],contacts:(people??[]).map(c=>({id:c.id,name:c.company||c.name}))});
+  }
+  case 'overview':{
+   const lines=await ledger(db,null);if(!lines)return notReady();
    const [books,{data:cats},{data:people}]=await Promise.all([loadBooks(db),db.from('zarn_fin_categories').select('id,direction,name').order('name'),db.from('zarn_biz_contacts').select('id,name,company').order('name')]);
    return Response.json({lines,books,categories:cats??[],contacts:(people??[]).map(c=>({id:c.id,name:c.company||c.name}))});
   }
