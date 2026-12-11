@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {AtSign,Briefcase,Loader2,Paperclip,Send,X,Mic,Trash2} from 'lucide-react';
-import {optimizeImage} from '@/components/admin/blog/shared';
+import {prepImage} from './prep-image';
 import type {ZAttachment,ZMember} from '@/lib/zarn';
 import {useZarn} from './ZarnProvider';
 import {Avatar,textToTokens} from './format';
@@ -134,7 +134,7 @@ function micDown(e:React.PointerEvent){
    const tmp=crypto.randomUUID();
    setFiles(f=>[...f,{tmp,key:'',name:raw.name,size:raw.size,type:raw.type,uploading:true}]);
    try{
-    const file=raw.type.startsWith('image/')&&raw.type!=='image/gif'&&raw.type!=='image/svg+xml'?await optimizeImage(raw):raw;
+    const file=await prepImage(raw);
     // Sign, then upload straight to storage with progress (any size up to 5 GB).
     const r=await fetch('/api/zarn/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'chat_sign',channel_id:channelId,name:file.name,type:file.type,size:file.size})});
     const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Upload failed.');

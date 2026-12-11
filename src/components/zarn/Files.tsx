@@ -9,7 +9,7 @@ import {Modal,PeoplePicker} from './Dialogs';
 import DocViewer,{docKind} from './DocViewer';
 import VoicePlayer from './VoicePlayer';
 import Dropdown from '@/components/ui/Dropdown';
-import {optimizeImage} from '@/components/admin/blog/shared';
+import {prepImage} from './prep-image';
 
 type Origin={type:'chat';channel_id:string}|{type:'mine';file_id:string;shared_with:string[]}|{type:'shared';file_id:string};
 type Item={key:string;a:ZAttachment;at:string;user_id:string|null;src:string;origin:Origin};
@@ -119,7 +119,7 @@ function UploadDialog({initial,onClose,onDone}:{initial:File[];onClose:()=>void;
   try{
    const attachments:ZAttachment[]=[];
    for(const raw of files){
-    const file=raw.type.startsWith('image/')&&raw.type!=='image/gif'&&raw.type!=='image/svg+xml'?await optimizeImage(raw):raw;
+    const file=await prepImage(raw,4*1024*1024);
     const form=new FormData();if(personal)form.set('scope','personal');else form.set('channel_id',dest);form.set('file',file);
     const r=await fetch('/api/zarn/files',{method:'POST',body:form});const d=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(`${raw.name}: ${d.error||'Upload failed.'}`);
