@@ -5,8 +5,8 @@ import {useRouter} from 'next/navigation';
 import {FileText,Lock,Plus,Search,Users} from 'lucide-react';
 import {useZarn} from './ZarnProvider';
 import {Avatar,dayOf,timeOf} from './format';
-import {Modal} from './Dialogs';
-import {DOC_TEMPLATES,type DocTemplate} from './doc-templates';
+import DocTemplatePicker from './DocTemplatePicker';
+import type {DocTemplate} from './doc-templates';
 type Row={id:string;title:string;owner_id:string;visibility:'private'|'team';lead_id:string|null;updated_at:string};
 // Documents written in ZARN. Listed here are the ones you own and the ones shared with you.
 export default function Docs(){
@@ -29,18 +29,7 @@ export default function Docs(){
  return <div className="zn-page">
   <header className="zn-page-head"><div><h1><FileText size={20}/>Docs</h1><p>Write and share documents with your team, a client or anyone with a link.</p></div><button type="button" className="zn-btn is-primary" disabled={busy} onClick={()=>setPicking(true)}><Plus size={14}/>New doc</button></header>
   {err&&<p className="zn-error" role="alert">{err}</p>}
-  {picking&&<Modal title="Start a document" wide onClose={()=>setPicking(false)}><div className="zn-modal-body">
-   <div className="zdt-grid">
-    <button type="button" className="zdt-card" disabled={busy} onClick={()=>void create()}><span className="zdt-page is-blank"><i/></span><b>Blank</b><small>Start with an empty page.</small></button>
-    {DOC_TEMPLATES.map(t=><button key={t.id} type="button" className="zdt-card" disabled={busy} onClick={()=>void create(t)}>
-     <span className={`zdt-page is-${t.id==='letterhead-bold'?'bold':'classic'}`} aria-hidden>
-      {t.id==='letterhead-bold'&&<><img src="/letterhead/bold-top.svg" alt=""/><img src="/zaane-logo.svg" alt="" className="zdt-logo"/></>}
-      {t.id!=='letterhead-bold'&&<img src="/zaane-logo.svg" alt="" className="zdt-logo"/>}
-      <u/><u/><u/><u className="is-short"/>
-      <img src={t.id==='letterhead-bold'?'/letterhead/bold-bottom.svg':'/letterhead/classic-bar.svg'} alt="" className="zdt-foot"/>
-     </span><b>{t.name}</b><small>{t.description}</small></button>)}
-   </div>
-  </div></Modal>}
+  {picking&&<DocTemplatePicker busy={busy} onPick={t=>void create(t)} onClose={()=>setPicking(false)}/>}
   <div className="zn-tools">
    <label className="zn-tool-search"><Search size={15}/><input placeholder="Search docs" value={q} onChange={e=>setQ(e.target.value)} aria-label="Search docs"/></label>
    <div className="zn-pills" role="tablist" aria-label="Show">{([['all','All'],['mine','Mine'],['shared','Shared with me']] as const).map(([k,l])=><button key={k} type="button" role="tab" aria-selected={tab===k} className={tab===k?'is-on':''} onClick={()=>setTab(k)}>{l}</button>)}</div>

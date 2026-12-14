@@ -10,6 +10,8 @@ import {Modal,PeoplePicker} from './Dialogs';
 import {Avatar,dayOf} from './format';
 import DocViewer,{docKind} from './DocViewer';
 import ShareDoc from './ShareDoc';
+import DocTemplatePicker from './DocTemplatePicker';
+import type {DocTemplate} from './doc-templates';
 import ShareFolder from './ShareFolder';
 import Files from './Files';
 import {prepImage} from './prep-image';
@@ -41,6 +43,7 @@ export default function Drive(){
  const [menu,setMenu]=useState<{item:Item;x:number;y:number}|null>(null),[newMenu,setNewMenu]=useState(false),[bgMenu,setBgMenu]=useState<{x:number;y:number}|null>(null),[sel,setSel]=useState<Set<string>>(new Set());
  const [renaming,setRenaming]=useState<Item|null>(null),[naming,setNaming]=useState(false),[moving,setMoving]=useState<Item[]|null>(null),[sharingDoc,setSharingDoc]=useState<string|null>(null),[sharingItem,setSharingItem]=useState<Item|null>(null),[accessItem,setAccessItem]=useState<Item|null>(null),[sharingFolder,setSharingFolder]=useState<string|null>(null),[viewing,setViewing]=useState<Item|null>(null);
  const [uploads,setUploads]=useState<{name:string;done:boolean;err?:string}[]>([]),[dragOver,setDragOver]=useState<string|null>(null);
+ const [pickDoc,setPickDoc]=useState(false),[pickBusy,setPickBusy]=useState(false);
  const bulkRef=useRef<(k:'trash'|'restore'|'star')=>Promise<void>>(async()=>{}),openRef=useRef<(i:Item)=>void>(()=>{}),newDocRef=useRef<(s:boolean)=>Promise<void>>(async()=>{});
  const pick=useRef<HTMLInputElement>(null),pickDir=useRef<HTMLInputElement>(null),searchRef=useRef<HTMLInputElement>(null);
  const [keysOpen,setKeysOpen]=useState(false),[switching,setSwitching]=useState(false);
@@ -123,15 +126,21 @@ export default function Drive(){
   if(fail(error,'Could not create the folder.'))return;
   setNaming(false);void load();
  }
+ // A plain doc asks which template first (blank or a letterhead); sheets and forms are made straight away.
  async function newDoc(sheet:boolean|'form'=false){
   setNewMenu(false);if(!place)return;setErr('');
+  if(!sheet){setPickDoc(true);return;}
+  await createDoc(sheet);
+ }
+ async function createDoc(sheet:boolean|'form',tpl?:DocTemplate){
+  if(!place)return;
   const id=crypto.randomUUID();
   if(sheet==='form'){
    const {error}=await db.from('zarn_docs').insert({id,owner_id:me.user_id,title:'Untitled form',folder_id:place.folder,...target(),kind:'form',content:JSON.stringify(blankForm())});
    if(fail(error,'Could not create the form.'))return;
    router.push(`/zarn/forms/${id}`);return;
   }
-  const {error}=await db.from('zarn_docs').insert({id,owner_id:me.user_id,title:sheet?'Untitled sheet':'Untitled',folder_id:place.folder,...target(),...(sheet?{kind:'sheet',content:JSON.stringify({tabs:[{id:'s1',name:'Sheet1',cells:{}}]})}:{})});
+  const {error}=await db.from('zarn_docs').insert({id,owner_id:me.user_id,title:sheet?'Untitled sheet':(tpl?.title??'Untitled'),folder_id:place.folder,...target(),...(sheet?{kind:'sheet',content:JSON.stringify({tabs:[{id:'s1',name:'Sheet1',cells:{}}]})}:tpl?{content:tpl.html()}:{})});
   if(fail(error,sheet?'Could not create the sheet.':'Could not create the doc.'))return;
   router.push(sheet?`/zarn/sheets/${id}`:`/zarn/docs/${id}`);
  }
@@ -424,6 +433,7 @@ export default function Drive(){
    <button type="button" onClick={()=>{setBgMenu(null);pickDir.current?.click();}}><FolderUp size={15}/>Upload folder</button>
   </div>}
   {keysOpen&&<Modal title="Keyboard shortcuts" onClose={()=>setKeysOpen(false)}><div className="zn-modal-body"><dl className="zdr-keys">{([['/','Search'],['Shift + F','New folder'],['Shift + D','New doc'],['Shift + S','New sheet'],['U','Upload files'],['Ctrl/Cmd + A','Select everything here'],['Ctrl/Cmd + click','Pick several items'],['Enter','Open the picked item'],['F2','Rename the picked item'],['Delete','Move picked items to the trash'],['Esc','Clear the selection'],['?','Show this list']] as const).map(([k,d])=><div key={k}><dt><kbd>{k}</kbd></dt><dd>{d}</dd></div>)}</dl></div></Modal>}
+  {pickDoc&&<DocTemplatePicker busy={pickBusy} onClose={()=>setPickDoc(false)} onPick={async t=>{setPickBusy(true);await createDoc(false,t);setPickBusy(false);setPickDoc(false);}}/>}
   {naming&&<NameDialog title="New folder" initial="Untitled folder" confirm="Create" onClose={()=>setNaming(false)} onSave={n=>newFolder(n)}/>}
   {renaming&&<NameDialog title="Rename" initial={renaming.name} confirm="Rename" onClose={()=>setRenaming(null)} onSave={n=>rename(renaming,n)}/>}
   {moving&&<MoveDialog picked={moving} items={items??[]} clients={clients} guest={guest} onClose={()=>setMoving(null)} onMove={to=>moveAll(moving,to)}/>}

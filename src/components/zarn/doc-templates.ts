@@ -22,13 +22,13 @@ export const DOC_TEMPLATES:DocTemplate[]=[
    `<p>${red('Kind regards,')}</p>`,
    `<p>${red('[Your name]')}<br>${grey('[Your role], Zaane')}</p>`,
    '<p></p>',
-   `<p style="text-align: right">${red('+234 000 000 0000')}<br>${red('[Street address], [City]')}</p>`,
+   `<p style="text-align: right">${red('+234 903 232 4838')}<br>${red('Plot 3, Fasasi Ogundipe Layout off NNPC Road,')}<br>${red('beside Top Crown Petrol Station, Apata, Oyo State, Nigeria')}</p>`,
    img('/letterhead/bold-bottom.svg',624),
   ].join('')},
  {id:'letterhead-classic',name:'Letterhead: Classic',title:'Letterhead',description:'Zaane logo, a clean recipient block, a date and a dark bar at the foot.',
   html:()=>[
    img('/zaane-logo.svg',170),
-   `<p style="text-align: right">${grey('hello@zaane.co · www.zaane.co · +234 000 000 0000')}</p>`,
+   `<p style="text-align: right">${grey('hello@zaane.co · www.zaane.co · +234 903 232 4838')}</p>`,
    '<hr>',
    `<p style="text-align: right">${grey(`Date: ${today()}`)}</p>`,
    `<p>To,<br><strong>[Recipient name]</strong><br>${grey('[Their role or company]')}<br>${grey('[Address]')}</p>`,
@@ -43,6 +43,6 @@ export const DOC_TEMPLATES:DocTemplate[]=[
    `<p><strong>[Your name]</strong><br>${grey('[Your role], Zaane')}</p>`,
    '<p></p>',
    img('/letterhead/classic-bar.svg',624),
-   `<p style="text-align: right">${grey('[Street address], [City] · www.zaane.co')}</p>`,
+   `<p style="text-align: right">${grey('Plot 3, Fasasi Ogundipe Layout off NNPC Road, beside Top Crown Petrol Station, Apata, Oyo State, Nigeria · www.zaane.co')}</p>`,
   ].join('')},
 ];
