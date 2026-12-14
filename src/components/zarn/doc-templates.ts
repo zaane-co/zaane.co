@@ -8,11 +8,9 @@ const grey=(t:string)=>`<span style="color: #52525b">${t}</span>`;
 const img=(src:string,width:number)=>`<p><img src="${src}" width="${width}"></p>`;
 
 export const DOC_TEMPLATES:DocTemplate[]=[
- {id:'letterhead-bold',name:'Letterhead: Bold',title:'Letterhead',letterhead:'bold',description:'Zaane logo, a red band at the top and coloured shapes at the foot.',
+ {id:'letterhead-bold',name:'Letterhead: Bold',title:'Letterhead',letterhead:'bold',description:'Red band, Zaane logo and contact details at the top, coloured shapes edge to edge at the foot.',
   html:()=>[
-   img('/letterhead/bold-top.svg',624),
-   img('/zaane-logo.svg',190),
-   `<p style="text-align: right">${red('hello@zaane.co')}<br>${red('www.zaane.co')}</p>`,
+   // The red band, logo, contact details and the coloured foot are the letterhead (drawn on every page), not part of the text.
    '<p></p>',
    `<p>${red('Dear [Name],')}</p>`,
    '<p></p>',

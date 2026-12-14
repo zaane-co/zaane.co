@@ -4218,7 +4218,7 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zdt-page img{display:block;width:100%;height:auto}.zdt-page .zdt-logo{width:52%}
 .zdt-page u{display:block;height:4px;border-radius:2px;background:#d4d4d8;text-decoration:none}.zdt-page u.is-short{width:60%}
 .zdt-page .zdt-foot{position:absolute;left:0;right:0;bottom:0;width:100%}
-.zdt-page.is-bold{padding-top:8px}.zdt-page.is-bold>img:first-child{width:100%;margin:0 -0px}
+.zdt-page.is-bold{padding-top:30%;background:#fff url(/letterhead/bold-page.svg) 0 0/100% auto no-repeat}
 .zdt-page.is-blank{display:grid;place-items:center;border-style:dashed}.zdt-page.is-blank i{width:26px;height:26px;border-radius:50%;border:2px solid #d4d4d8}
 @media (max-width:760px){.zdt-grid{grid-template-columns:1fr 1fr}}
 @media (max-width:420px){.zdt-grid{grid-template-columns:1fr}}

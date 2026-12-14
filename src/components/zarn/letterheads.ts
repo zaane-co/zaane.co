@@ -2,7 +2,7 @@
 // `margin` is how far up from the bottom edge of the page (96 dpi, US Letter 1056px tall) the text must stop so it never runs into the foot.
 export type Letterhead='bold'|'classic';
 export const LETTERHEADS:{key:Letterhead;name:string;margin:number;page:string}[]=[
- {key:'bold',name:'Bold',margin:244,page:'/letterhead/bold-page.svg'},
+ {key:'bold',name:'Bold',margin:258,page:'/letterhead/bold-page.svg'},
  {key:'classic',name:'Classic',margin:96,page:'/letterhead/classic-page.svg'},
 ];
 export const letterheadOf=(v:unknown):Letterhead|null=>v==='bold'||v==='classic'?v:null;
