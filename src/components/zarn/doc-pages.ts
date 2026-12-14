@@ -19,7 +19,8 @@ export const PageBreak=Node.create({
 function layout(view:EditorView){
  const decos:Decoration[]=[],page=view.dom.closest('.zg-page') as HTMLElement|null;
  if(!page?.classList.contains('is-paged')){if(page)page.style.minHeight='';return decos;}
- const step=PAGE.h+PAGE.gap,bottom=PAGE.h-PAGE.m,room=PAGE.h-2*PAGE.m;
+ // A letterhead reserves room at the bottom of every page for its foot (data-foot, in px), so text stops above it.
+ const mb=Number(page.dataset.foot)||PAGE.m,step=PAGE.h+PAGE.gap,bottom=PAGE.h-mb,room=PAGE.h-PAGE.m-mb;
  const starts:number[]=[];view.state.doc.forEach((_n,off)=>{starts.push(off);});
  const f=(view.dom.offsetWidth||624)/624;
  let i=0,removed=0,shift=0,end=0,forceNext=false;
@@ -67,7 +68,7 @@ export const Pages=Extension.create({name:'zarnPages',addProseMirrorPlugins(){
    const run=()=>{raf=0;const d=layout(view);const s=d.map(x=>(x.spec as {key:string}).key).join('|');if(s===sig)return;sig=s;view.dispatch(view.state.tr.setMeta(key,DecorationSet.create(view.state.doc,d)).setMeta('addToHistory',false));};
    const later=()=>{if(!raf)raf=requestAnimationFrame(run);};
    const ro=new ResizeObserver(later);ro.observe(view.dom);
-   const page=view.dom.closest('.zg-page');const mo=page?new MutationObserver(later):null;mo?.observe(page!,{attributes:true,attributeFilter:['class','style']});
+   const page=view.dom.closest('.zg-page');const mo=page?new MutationObserver(later):null;mo?.observe(page!,{attributes:true,attributeFilter:['class','style','data-foot']});
    later();
    return {update:later,destroy(){ro.disconnect();mo?.disconnect();if(raf)cancelAnimationFrame(raf);}};
   }})];

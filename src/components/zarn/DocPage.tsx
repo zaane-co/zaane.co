@@ -1,6 +1,7 @@
 'use client';
 import {Pages,PageBreak} from './doc-pages';
 import {downloadPdf,downloadDocx} from './doc-export';
+import {LETTERHEADS,letterheadInfo,letterheadOf,type Letterhead} from './letterheads';
 import {openRichLink} from './SmartLink';
 /* eslint-disable react-hooks/refs -- menu and toolbar actions read the editor and file-picker refs only when clicked, never while rendering */
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -28,7 +29,7 @@ import Image from '@tiptap/extension-image';
 import {imageTools} from './editor-images';
 import {plainToHtml} from './doc-paste';
 import {CommentMark,CommentsPanel,SelectionBar,unmark} from './DocComments';
-type Doc={id:string;title:string;content:string;owner_id:string;updated_at:string;drive:'my'|'team'|'client';folder_id:string|null;lead_id:string|null};
+type Doc={id:string;title:string;content:string;owner_id:string;updated_at:string;drive:'my'|'team'|'client';folder_id:string|null;lead_id:string|null;letterhead?:string|null};
 type Role='owner'|'edit'|'view';
 // Opens a document: owners and editors can type, everyone else reads. Changes save by themselves.
 export default function DocPage({id}:{id:string}){
@@ -37,7 +38,7 @@ export default function DocPage({id}:{id:string}){
  useEffect(()=>{
   let live=true;
   void (async()=>{
-   const [{data},{data:r}]=await Promise.all([db.from('zarn_docs').select('id,title,content,owner_id,updated_at,drive,folder_id,lead_id,kind').eq('id',id).maybeSingle(),db.rpc('zarn_doc_role',{d:id})]);
+   const [{data},{data:r}]=await Promise.all([db.from('zarn_docs').select('id,title,content,owner_id,updated_at,drive,folder_id,lead_id,kind,letterhead').eq('id',id).maybeSingle(),db.rpc('zarn_doc_role',{d:id})]);
    if(!live)return;
    if((data as {kind?:string}|null)?.kind==='sheet'){router.replace(`/zarn/sheets/${id}`);return;}
    if((data as {kind?:string}|null)?.kind==='form'){router.replace(`/zarn/forms/${id}`);return;}
@@ -101,6 +102,7 @@ function Editing({doc,role,meId,sync}:{doc:Doc;role:Role;meId:string;sync:DocSyn
  const editorRef=useRef<Editor|null>(null),fileRef=useRef<HTMLInputElement>(null);
  const [img,setImg]=useState({busy:false,error:''});
  const tools=imageTools('doc',doc.id,()=>editorRef.current,setImg);
+ const [lhead,setLhead]=useState<Letterhead|null>(letterheadOf(doc.letterhead));
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null),latest=useRef({title:doc.title,content:doc.content});
  const save=useCallback(async()=>{
   setState('saving');
@@ -144,9 +146,10 @@ function Editing({doc,role,meId,sync}:{doc:Doc;role:Role;meId:string;sync:DocSyn
   await db.from('zarn_docs').update({trashed_at:new Date().toISOString()}).eq('id',doc.id);router.push(crumbs.at(-1)?.href??'/zarn/drive');
  }
  // A new doc (blank or a copy) lands in the same drive and folder as this one.
+ async function setLetterhead(v:Letterhead|null){const before=lhead;setLhead(v);const {error}=await db.from('zarn_docs').update({letterhead:v,updated_by:meId}).eq('id',doc.id);if(error)setLhead(before);}
  async function create(copy:boolean){
   const id=crypto.randomUUID();
-  const {error}=await db.from('zarn_docs').insert({id,owner_id:me.user_id,title:copy?`Copy of ${title||'Untitled'}`:'Untitled',content:copy?(editor?.getHTML()??''):'',folder_id:doc.folder_id,...(doc.folder_id?{}:{drive:doc.drive==='my'?'my':doc.drive,...(doc.drive==='client'?{lead_id:doc.lead_id}:{})})});
+  const {error}=await db.from('zarn_docs').insert({id,owner_id:me.user_id,title:copy?`Copy of ${title||'Untitled'}`:'Untitled',content:copy?(editor?.getHTML()??''):'',...(copy&&lhead?{letterhead:lhead}:{}),folder_id:doc.folder_id,...(doc.folder_id?{}:{drive:doc.drive==='my'?'my':doc.drive,...(doc.drive==='client'?{lead_id:doc.lead_id}:{})})});
   if(!error)router.push(`/zarn/docs/${id}`);
  }
  function download(kind:'html'|'txt'|'doc'){
@@ -167,11 +170,11 @@ function Editing({doc,role,meId,sync}:{doc:Doc;role:Role;meId:string;sync:DocSyn
  async function saveThenWord(){if(timer.current){clearTimeout(timer.current);timer.current=null;}latest.current.content=editor?.getHTML()??latest.current.content;
   if(canEdit)await db.from('zarn_docs').update({title:latest.current.title.trim()||'Untitled',content:latest.current.content,updated_by:meId}).eq('id',doc.id);downloadDocx(doc.id);}
  const [exporting,setExporting]=useState(false);
- async function pdf(){if(!editor)return;setExporting(true);try{await downloadPdf(title,editor.getHTML());}finally{setExporting(false);}}
+ async function pdf(){if(!editor)return;setExporting(true);try{await downloadPdf(title,editor.getHTML(),lhead);}finally{setExporting(false);}}
  const toggleOutline=()=>setOutline(o=>{try{localStorage.setItem('zarn-doc-outline',o?'0':'1');}catch{}return !o;});
  const insertTable=()=>c().insertTable({rows:3,cols:3,withHeaderRow:true}).run();
  const menus:[string,MenuItem[]][]=ed?[
-  ['File',[...(canEdit?[{label:'New document',run:()=>void create(false)},{label:'Make a copy',run:()=>void create(true)},'-' as const]:[]),...(role==='owner'||role==='edit'?[{label:'Share',run:()=>setSharing(true)}]:[]),
+  ['File',[...(canEdit?[{label:'New document',run:()=>void create(false)},{label:'Make a copy',run:()=>void create(true)},'-' as const,{label:'Letterhead: None',on:!lhead,run:()=>void setLetterhead(null)},...LETTERHEADS.map(l=>({label:`Letterhead: ${l.name}`,on:lhead===l.key,run:()=>void setLetterhead(l.key)})),'-' as const]:[]),...(role==='owner'||role==='edit'?[{label:'Share',run:()=>setSharing(true)}]:[]),
    {label:exporting?'Making the PDF…':'Download as PDF (.pdf)',off:exporting,run:()=>void pdf()},{label:'Download as Word (.docx)',run:()=>void saveThenWord()},{label:'Download as web page (.html)',run:()=>download('html')},{label:'Download as plain text (.txt)',run:()=>download('txt')},
    {label:'Print or save as PDF',keys:'⌘P',run:()=>window.print()},...(role==='owner'?['-' as const,{label:'Move to trash',run:()=>void remove()}]:[])]],
   ['Edit',[{label:'Undo',keys:'⌘Z',run:()=>c().undo().run(),off:!canEdit},{label:'Redo',keys:'⌘⇧Z',run:()=>c().redo().run(),off:!canEdit},'-',{label:'Select all',keys:'⌘A',run:()=>c().selectAll().run()}]],
@@ -287,7 +290,7 @@ function Editing({doc,role,meId,sync}:{doc:Doc;role:Role;meId:string;sync:DocSyn
     <div className="zg-outline-list">{headings.length?headings.map((h,i)=><button key={i} type="button" title={h.text} className={`is-h${h.level}${i===activeH?' is-on':''}`} onClick={()=>{setActiveH(i);jump(h.pos);}}>{h.text}</button>):<p>Headings you add appear here.</p>}</div></aside>}
    <div className="zg-canvas" data-lenis-prevent ref={canvasRef} onScroll={e=>{if(!outline)return;const box=e.currentTarget,top=box.getBoundingClientRect().top+90;const hs=[...box.querySelectorAll('.zg-prose h1,.zg-prose h2,.zg-prose h3')].filter(h=>h.textContent?.trim());let k=0;hs.forEach((h,i)=>{if(h.getBoundingClientRect().top<=top)k=i;});if(k!==activeH)setActiveH(k);}}>
     {!outline&&<button type="button" className="zg-outline-btn" aria-label="Show outline" data-tip="Show outline" onClick={toggleOutline}><PanelLeft size={16}/></button>}
-    <div className={`zg-page${paged?' is-paged':''}`} style={{zoom:zoom/100}} onClick={canEdit?undefined:pics.onClick} onClickCapture={e=>{const c=(e.target as HTMLElement).closest('[data-comment]')?.getAttribute('data-comment');if(c){setCmtActive(c);setCmtOpen(true);}}} {...pageTouch}><EditorContent editor={editor}/></div>{pics.node}
+    <div className={`zg-page${paged?' is-paged':''}`} data-lh={paged&&lhead?lhead:undefined} data-foot={paged&&lhead?letterheadInfo(lhead)?.margin:undefined} style={{zoom:zoom/100}} onClick={canEdit?undefined:pics.onClick} onClickCapture={e=>{const c=(e.target as HTMLElement).closest('[data-comment]')?.getAttribute('data-comment');if(c){setCmtActive(c);setCmtOpen(true);}}} {...pageTouch}><EditorContent editor={editor}/></div>{pics.node}
    </div>
    {cmtActive&&<style>{`.zg-prose [data-comment="${cmtActive.replace(/[^0-9a-f-]/gi,'')}"]{background:#fcd34d;box-shadow:0 2px 0 #f59e0b}`}</style>}
    {cmtOpen&&<CommentsPanel ed={editor} docId={doc.id} role={role} draft={cmtDraft} active={cmtActive} onActive={setCmtActive}

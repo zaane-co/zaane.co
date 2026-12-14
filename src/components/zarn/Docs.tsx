@@ -20,7 +20,7 @@ export default function Docs(){
   // Pick the id here and skip RETURNING: the read rule can't see a row mid-insert, so asking for it back fails.
   setBusy(true);setErr('');
   const id=crypto.randomUUID();
-  const {error}=await db.from('zarn_docs').insert({id,owner_id:me.user_id,title:tpl?.title??'Untitled',...(tpl?{content:tpl.html()}:{})});
+  const {error}=await db.from('zarn_docs').insert({id,owner_id:me.user_id,title:tpl?.title??'Untitled',...(tpl?{content:tpl.html(),letterhead:tpl.letterhead}:{})});
   setBusy(false);
   if(error){setErr('Could not create the doc. Try again.');return;}
   router.push(`/zarn/docs/${id}`);

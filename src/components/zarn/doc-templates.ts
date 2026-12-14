@@ -1,6 +1,6 @@
 // Starting points for new documents. A template is plain document HTML, so everything in it can be edited like any other text.
 // The pictures (Zaane logo and the coloured shapes) are files in /public, so they load the same everywhere.
-export type DocTemplate={id:string;name:string;description:string;title:string;html:()=>string};
+export type DocTemplate={id:string;name:string;description:string;title:string;letterhead:'bold'|'classic';html:()=>string};
 
 const today=()=>new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
 const red=(t:string)=>`<span style="color: #c40a3a"><strong>${t}</strong></span>`;
@@ -8,7 +8,7 @@ const grey=(t:string)=>`<span style="color: #52525b">${t}</span>`;
 const img=(src:string,width:number)=>`<p><img src="${src}" width="${width}"></p>`;
 
 export const DOC_TEMPLATES:DocTemplate[]=[
- {id:'letterhead-bold',name:'Letterhead: Bold',title:'Letterhead',description:'Zaane logo, a red band at the top and coloured shapes at the foot.',
+ {id:'letterhead-bold',name:'Letterhead: Bold',title:'Letterhead',letterhead:'bold',description:'Zaane logo, a red band at the top and coloured shapes at the foot.',
   html:()=>[
    img('/letterhead/bold-top.svg',624),
    img('/zaane-logo.svg',190),
@@ -21,11 +21,8 @@ export const DOC_TEMPLATES:DocTemplate[]=[
    '<p></p>',
    `<p>${red('Kind regards,')}</p>`,
    `<p>${red('[Your name]')}<br>${grey('[Your role], Zaane')}</p>`,
-   '<p></p>',
-   `<p style="text-align: right">${red('+234 903 232 4838')}<br>${red('Plot 3, Fasasi Ogundipe Layout off NNPC Road,')}<br>${red('beside Top Crown Petrol Station, Apata, Oyo State, Nigeria')}</p>`,
-   img('/letterhead/bold-bottom.svg',624),
   ].join('')},
- {id:'letterhead-classic',name:'Letterhead: Classic',title:'Letterhead',description:'Zaane logo, a clean recipient block, a date and a dark bar at the foot.',
+ {id:'letterhead-classic',name:'Letterhead: Classic',title:'Letterhead',letterhead:'classic',description:'Zaane logo, a clean recipient block, a date and a dark bar at the foot.',
   html:()=>[
    img('/zaane-logo.svg',170),
    `<p style="text-align: right">${grey('hello@zaane.co · www.zaane.co · +234 903 232 4838')}</p>`,
@@ -41,8 +38,5 @@ export const DOC_TEMPLATES:DocTemplate[]=[
    '<p>Yours sincerely,</p>',
    '<p></p>',
    `<p><strong>[Your name]</strong><br>${grey('[Your role], Zaane')}</p>`,
-   '<p></p>',
-   img('/letterhead/classic-bar.svg',624),
-   `<p style="text-align: right">${grey('Plot 3, Fasasi Ogundipe Layout off NNPC Road, beside Top Crown Petrol Station, Apata, Oyo State, Nigeria · www.zaane.co')}</p>`,
   ].join('')},
 ];

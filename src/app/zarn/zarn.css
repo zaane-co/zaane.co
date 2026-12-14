@@ -4414,3 +4414,7 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zf-tx-acts.is-on{opacity:1;justify-content:flex-end}
 .zf-tx-cards{display:none}
 @media(max-width:760px){.zf-tx-table{display:none}.zf-tx-cards{display:block}.zf-card-meta{display:none}.zf-card-btns.is-inline{flex:1}.zf-card-btns.is-inline button{flex:1;padding:0 10px}}
+
+/* Letterheads: the foot is drawn at the bottom of every page (Pages view), like a Word footer */
+.zg-page.is-paged[data-lh="bold"]{background:url(/letterhead/bold-page.svg) 50% 0/816px 1080px repeat-y,repeating-linear-gradient(to bottom,#fff 0,#fff 1056px,var(--z-side) 1056px,var(--z-side) 1080px)}
+.zg-page.is-paged[data-lh="classic"]{background:url(/letterhead/classic-page.svg) 50% 0/816px 1080px repeat-y,repeating-linear-gradient(to bottom,#fff 0,#fff 1056px,var(--z-side) 1056px,var(--z-side) 1080px)}

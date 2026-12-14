@@ -140,7 +140,7 @@ export default function Drive(){
    if(fail(error,'Could not create the form.'))return;
    router.push(`/zarn/forms/${id}`);return;
   }
-  const {error}=await db.from('zarn_docs').insert({id,owner_id:me.user_id,title:sheet?'Untitled sheet':(tpl?.title??'Untitled'),folder_id:place.folder,...target(),...(sheet?{kind:'sheet',content:JSON.stringify({tabs:[{id:'s1',name:'Sheet1',cells:{}}]})}:tpl?{content:tpl.html()}:{})});
+  const {error}=await db.from('zarn_docs').insert({id,owner_id:me.user_id,title:sheet?'Untitled sheet':(tpl?.title??'Untitled'),folder_id:place.folder,...target(),...(sheet?{kind:'sheet',content:JSON.stringify({tabs:[{id:'s1',name:'Sheet1',cells:{}}]})}:tpl?{content:tpl.html(),letterhead:tpl.letterhead}:{})});
   if(fail(error,sheet?'Could not create the sheet.':'Could not create the doc.'))return;
   router.push(sheet?`/zarn/sheets/${id}`:`/zarn/docs/${id}`);
  }
