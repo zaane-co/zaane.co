@@ -38,7 +38,9 @@ export default function DocPage({id}:{id:string}){
  useEffect(()=>{
   let live=true;
   void (async()=>{
-   const [{data},{data:r}]=await Promise.all([db.from('zarn_docs').select('id,title,content,owner_id,updated_at,drive,folder_id,lead_id,kind,letterhead').eq('id',id).maybeSingle(),db.rpc('zarn_doc_role',{d:id})]);
+   const [first,{data:r}]=await Promise.all([db.from('zarn_docs').select('id,title,content,owner_id,updated_at,drive,folder_id,lead_id,kind,letterhead').eq('id',id).maybeSingle(),db.rpc('zarn_doc_role',{d:id})]);
+   // Until the letterhead column exists in the database that read fails; read again without it so documents still open.
+   const {data}=first.error?await db.from('zarn_docs').select('id,title,content,owner_id,updated_at,drive,folder_id,lead_id,kind').eq('id',id).maybeSingle():first;
    if(!live)return;
    if((data as {kind?:string}|null)?.kind==='sheet'){router.replace(`/zarn/sheets/${id}`);return;}
    if((data as {kind?:string}|null)?.kind==='form'){router.replace(`/zarn/forms/${id}`);return;}
