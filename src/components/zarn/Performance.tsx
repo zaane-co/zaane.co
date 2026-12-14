@@ -14,6 +14,8 @@ export type Person={user_id:string;name:string;title:string;last_seen_at:string|
  activity:{messages:number;calls:number;callMinutes:number};
  meetings:{count:number;hosted:number;minutes:number};
  doneList:{id:string;title:string;project:string;at:string;late:boolean}[];overdueList:{id:string;title:string;project:string;due:string}[]};
+// Team totals come from the server, which counts each task once however many people share it and leaves out people who only oversee.
+export type Team={done:number;open:number;inProgress:number;overdue:number;onTime:number;late:number};
 export type View='overview'|'tasks'|'projects'|'work'|'activity'|'meetings';
 const periods=[['7','7 days'],['30','30 days'],['90','90 days'],['month','This month']] as const;
 type Col={key:string;label:string;val:(p:Person)=>number;tip:string;show?:(p:Person)=>string;tone?:(p:Person)=>string};
@@ -61,13 +63,13 @@ const heads:Record<View,{icon:React.ReactNode;title:string;sub:string}>={
 };
 
 // One load per period, shared by every Performance page while you move between them.
-const Ctx=createContext<{period:string;setPeriod:(p:string)=>void;data:Person[]|null;err:string}>({period:'30',setPeriod:()=>{},data:null,err:''});
+const Ctx=createContext<{period:string;setPeriod:(p:string)=>void;data:Person[]|null;team:Team|null;err:string}>({period:'30',setPeriod:()=>{},data:null,team:null,err:''});
 export function PerformanceData({children}:{children:React.ReactNode}){
- const [period,setPeriod]=useState('30'),[data,setData]=useState<Person[]|null>(null),[err,setErr]=useState('');
+ const [period,setPeriod]=useState('30'),[data,setData]=useState<Person[]|null>(null),[team,setTeam]=useState<Team|null>(null),[err,setErr]=useState('');
  useEffect(()=>{let live=true;void (async()=>{setData(null);setErr('');
   try{const r=await fetch('/api/zarn/performance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({period})});const j=await r.json();
-   if(!r.ok)throw new Error(j.error??'Could not load Performance.');if(live)setData(j.people);}catch(e){if(live){setErr((e as Error).message);setData([]);}}})();return()=>{live=false;};},[period]);
- return <Ctx.Provider value={{period,setPeriod,data,err}}>{children}</Ctx.Provider>;
+   if(!r.ok)throw new Error(j.error??'Could not load Performance.');if(live)setData(j.people);setTeam((j.team as Team|undefined)??null);}catch(e){if(live){setErr((e as Error).message);setData([]);}}})();return()=>{live=false;};},[period]);
+ return <Ctx.Provider value={{period,setPeriod,data,team,err}}>{children}</Ctx.Provider>;
 }
 
 function Head({view,extra}:{view:View;extra?:React.ReactNode}){
@@ -77,24 +79,25 @@ function Head({view,extra}:{view:View;extra?:React.ReactNode}){
 }
 
 export default function Performance({view}:{view:View}){
- const {people:dir}=useZarn(),router=useRouter(),{period,data,err}=useContext(Ctx);
+ const {people:dir}=useZarn(),router=useRouter(),{period,data,team,err}=useContext(Ctx);
  const [sort,setSort]=useState<{key:string;desc:boolean}>({key:view==='activity'?'messages':view==='work'?'output':view==='meetings'?'meets':'done',desc:true}),[q,setQ]=useState('');
  const cols=view==='projects'?[]:viewCols[view];
  const rows=useMemo(()=>{const c=cols.find(x=>x.key===sort.key);const t=q.trim().toLowerCase();
   return (data??[]).filter(p=>!t||`${p.name} ${p.title}`.toLowerCase().includes(t)).sort((a,b)=>{const d=c?c.val(a)-c.val(b):a.name.localeCompare(b.name);return sort.desc?-d:d;});},[data,sort,q,cols]);
  const sum=(f:(p:Person)=>number)=>(data??[]).reduce((s,p)=>s+f(p),0);
- const all=sum(p=>p.tasks.onTime+p.tasks.late),teamOnTime=all?Math.round(sum(p=>p.tasks.onTime)/all*100):null;
+ const tsum=(k:'done'|'open'|'inProgress'|'overdue')=>team?team[k]:sum(p=>p.tasks[k]);
+ const tOn=team?team.onTime:sum(p=>p.tasks.onTime),tAll=tOn+(team?team.late:sum(p=>p.tasks.late)),teamOnTime=tAll?Math.round(tOn/tAll*100):null;
  const label=periods.find(p=>p[0]===period)![1].toLowerCase(),span=label==='this month'?'this month':`in the last ${label}`;
  const v=(n:number|string)=>data?n:'…';
  const search=<label className="zb-search"><Search size={14}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search people"/></label>;
 
 
  const stats:Record<string,React.ReactNode[]>={
-  overview:[<S key="a" icon={<CheckCircle2 size={14}/>} label="Tasks completed" value={v(sum(p=>p.tasks.done))} sub={span}/>,<S key="b" icon={<AlertTriangle size={14}/>} label="Overdue now" bad={!!sum(p=>p.tasks.overdue)} value={v(sum(p=>p.tasks.overdue))} sub={`${v(sum(p=>p.tasks.open))} tasks open`}/>,
+  overview:[<S key="a" icon={<CheckCircle2 size={14}/>} label="Tasks completed" value={v(tsum('done'))} sub={span}/>,<S key="b" icon={<AlertTriangle size={14}/>} label="Overdue now" bad={!!tsum('overdue')} value={v(tsum('overdue'))} sub={`${v(tsum('open'))} tasks open`}/>,
    <S key="c" icon={<Gauge size={14}/>} label="On time" value={teamOnTime==null?'–':`${teamOnTime}%`} sub="of finished tasks with a due date"/>,<S key="d" icon={<FileText size={14}/>} label="Work made" value={v(sum(output))} sub="docs, sheets, forms and files"/>,
    <S key="e" icon={<MessageSquare size={14}/>} label="Messages" value={v(sum(p=>p.activity.messages).toLocaleString())} sub="sent across ZARN"/>,<S key="f" icon={<Phone size={14}/>} label="Call time" value={v(mins(sum(p=>p.activity.callMinutes)))} sub={`${v(sum(p=>p.activity.calls))} calls joined`}/>],
-  tasks:[<S key="a" icon={<CheckCircle2 size={14}/>} label="Completed" value={v(sum(p=>p.tasks.done))} sub={span}/>,<S key="b" icon={<ListChecks size={14}/>} label="Open" value={v(sum(p=>p.tasks.open))} sub={`${v(sum(p=>p.tasks.inProgress))} in progress`}/>,
-   <S key="c" icon={<AlertTriangle size={14}/>} label="Overdue" bad={!!sum(p=>p.tasks.overdue)} value={v(sum(p=>p.tasks.overdue))} sub="open and past due"/>,<S key="d" icon={<Gauge size={14}/>} label="On time" value={teamOnTime==null?'–':`${teamOnTime}%`} sub="of finished tasks with a due date"/>],
+  tasks:[<S key="a" icon={<CheckCircle2 size={14}/>} label="Completed" value={v(tsum('done'))} sub={span}/>,<S key="b" icon={<ListChecks size={14}/>} label="Open" value={v(tsum('open'))} sub={`${v(tsum('inProgress'))} in progress`}/>,
+   <S key="c" icon={<AlertTriangle size={14}/>} label="Overdue" bad={!!tsum('overdue')} value={v(tsum('overdue'))} sub="open and past due"/>,<S key="d" icon={<Gauge size={14}/>} label="On time" value={teamOnTime==null?'–':`${teamOnTime}%`} sub="of finished tasks with a due date"/>],
   work:[<S key="a" icon={<FileText size={14}/>} label="Docs" value={v(sum(p=>p.work.docs))} sub={span}/>,<S key="b" icon={<FileText size={14}/>} label="Sheets" value={v(sum(p=>p.work.sheets))} sub={span}/>,
    <S key="c" icon={<FileText size={14}/>} label="Forms" value={v(sum(p=>p.work.forms))} sub={span}/>,<S key="d" icon={<FileText size={14}/>} label="Files" value={v(sum(p=>p.work.files))} sub="uploaded to Drive"/>],
   meetings:[<S key="a" icon={<CalendarDays size={14}/>} label="Meetings held" value={v(sum(p=>p.meetings.hosted))} sub={span}/>,<S key="b" icon={<CalendarDays size={14}/>} label="Meeting time" value={v(mins(sum(p=>p.meetings.minutes)))} sub="scheduled, across everyone invited"/>,
