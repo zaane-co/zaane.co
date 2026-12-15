@@ -35,4 +35,4 @@ create table public.zarn_time_settings (
 );
 insert into public.zarn_time_settings default values;
 alter table public.zarn_time_settings enable row level security;
-create policy read_team on public.zarn_time_settings for select to authenticated using (public.zarn_is_team_member());
+create policy read_team on public.zarn_time_settings for select to authenticated using (private.zarn_is_team_member());
