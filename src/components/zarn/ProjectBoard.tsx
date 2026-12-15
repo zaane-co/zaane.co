@@ -3,7 +3,7 @@ import {Linkify} from './SmartLink';
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
-import {Archive,ArchiveRestore,BookOpen,StickyNote,FolderInput,KeyRound,Users as UsersIcon,FileText,Bookmark,CalendarDays,ChartGantt,ChevronDown,Ellipsis,Kanban,LayoutTemplate,List,ListChecks,ListFilter,MessageSquare,Plus,Search,Send,Trash2,UserPlus,X} from 'lucide-react';
+import {Repeat,Archive,ArchiveRestore,BookOpen,StickyNote,FolderInput,KeyRound,Users as UsersIcon,FileText,Bookmark,CalendarDays,ChartGantt,ChevronDown,Ellipsis,Kanban,LayoutTemplate,List,ListChecks,ListFilter,MessageSquare,Plus,Search,Send,Trash2,UserPlus,X} from 'lucide-react';
 import {useZarn,type ZProject} from './ZarnProvider';
 import {Modal,PeoplePicker} from './Dialogs';
 import AddStatusDialog from './AddStatusDialog';
@@ -23,10 +23,10 @@ import {useConfirm} from './ConfirmProvider';
 
 export type TaskStatus=string;
 type Priority='low'|'medium'|'high';
-type Task={id:string;project_id:string|null;lead_id?:string|null;title:string;description:string;status:TaskStatus;type:string;priority:Priority;start_at:string|null;due_at:string|null;position:number;created_by:string|null;created_at:string};
+type Task={id:string;project_id:string|null;lead_id?:string|null;title:string;description:string;status:TaskStatus;type:string;priority:Priority;start_at:string|null;due_at:string|null;position:number;created_by:string|null;created_at:string;repeat?:string;repeat_until?:string|null};
 type Comment={id:string;task_id:string;user_id:string|null;body:string;created_at:string};
 type View='kanban'|'timeline'|'list'|'saved'|'brief'|'chat'|'team'|'docs'|'vault'|'notes';
-type Form={title:string;description:string;status:TaskStatus;type:string;priority:Priority;start_at:string;due_at:string;project_id:string;assignees:string[]};
+type Form={title:string;description:string;status:TaskStatus;type:string;priority:Priority;start_at:string;due_at:string;project_id:string;assignees:string[];repeat:string;repeat_until:string};
 
 const BASE_STATUSES:{key:TaskStatus;label:string;color:string}[]=[{key:'todo',label:'To-do',color:'#71717a'},{key:'in_progress',label:'On progress',color:'#2563eb'},{key:'in_review',label:'In review',color:'#d97706'},{key:'done',label:'Done',color:'#16a34a'}];
 const priorities:{key:Priority;label:string;color:string}[]=[{key:'low',label:'Low',color:'#2563eb'},{key:'medium',label:'Medium',color:'#d97706'},{key:'high',label:'High',color:'#dc2626'}];
@@ -37,7 +37,9 @@ const DAY=86400000;
 const iso=(d:Date)=>d.toISOString().slice(0,10);
 const day=(s:string)=>new Date(s+'T00:00:00Z').getTime();
 const fmt=(s:string)=>new Date(s+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
-const blank=(status:TaskStatus,me:string,project_id=''):Form=>({title:'',description:'',status,type:'',priority:'medium',start_at:'',due_at:'',project_id,assignees:[me]});
+const REPEATS:{value:string;label:string}[]=[{value:'none',label:'Does not repeat'},{value:'daily',label:'Every day'},{value:'weekdays',label:'Every weekday'},{value:'weekly',label:'Every week'},{value:'biweekly',label:'Every 2 weeks'},{value:'monthly',label:'Every month'}];
+const repeatLabel=(r?:string)=>REPEATS.find(x=>x.value===r)?.label??'';
+const blank=(status:TaskStatus,me:string,project_id=''):Form=>({title:'',description:'',status,type:'',priority:'medium',start_at:'',due_at:'',project_id,assignees:[me],repeat:'none',repeat_until:''});
 const estimate=(t:Task)=>t.start_at&&t.due_at?`${fmt(t.start_at)} - ${fmt(t.due_at)}`:t.due_at?`Due ${fmt(t.due_at)}`:t.start_at?`From ${fmt(t.start_at)}`:'-';
 
 function Stack({ids,max=3}:{ids:string[];max?:number}){
@@ -140,14 +142,14 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
   setBusy(true);setError('');
   try{
    const projectId=id??(form.project_id||null);
-   const {data,error:err}=await db.from('zarn_tasks').insert({title:form.title.trim(),description:form.description,status:form.status,type:form.type.trim(),priority:form.priority,start_at:form.start_at||null,due_at:form.due_at||null,project_id:projectId,lead_id:leadId??null,created_by:me.user_id,position:Date.now()/1000}).select('*').single();
+   const {data,error:err}=await db.from('zarn_tasks').insert({title:form.title.trim(),description:form.description,status:form.status,type:form.type.trim(),priority:form.priority,start_at:form.start_at||null,due_at:form.due_at||null,project_id:projectId,lead_id:leadId??null,created_by:me.user_id,position:Date.now()/1000,repeat:form.repeat,repeat_until:form.repeat==='none'?null:(form.repeat_until||null)}).select('*').single();
    if(err||!data)throw err;
    const t=data as Task;
    if(form.assignees.length){const {error:e2}=await db.from('zarn_task_assignees').upsert(form.assignees.map(u=>({task_id:t.id,user_id:u,project_id:projectId})),{onConflict:'task_id,user_id',ignoreDuplicates:true});if(e2)throw e2;}
    setTasks(ts=>[...ts,t]);setAssign(a=>({...a,[t.id]:form.assignees}));setForm(null);void refreshDue();
   }catch{setError('Could not create that task. Try again.');}finally{setBusy(false);}
  }
- async function patch(taskId:string,values:Partial<Pick<Task,'title'|'description'|'status'|'type'|'priority'|'start_at'|'due_at'>>){
+ async function patch(taskId:string,values:Partial<Pick<Task,'title'|'description'|'status'|'type'|'priority'|'start_at'|'due_at'|'repeat'|'repeat_until'>>){
   const before=tasks.find(t=>t.id===taskId);if(!before)return;
   const extra=values.status?{position:Date.now()/1000}:{};
   setTasks(ts=>ts.map(t=>t.id===taskId?{...t,...values,...extra}:t));
@@ -226,7 +228,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
   <div className="zp-cards">{rows.map(t=><article key={t.id} className={`zp-card${t.status==='done'?' is-done':''}${dragging===t.id?' is-dragging':''}`} draggable onDragStart={e=>{e.dataTransfer.setData('text/plain',t.id);setDragging(t.id);}} onDragEnd={()=>setDragging(null)} onClick={()=>{if(pressed.current){pressed.current=false;return;}setOpen(t.id);}} onTouchStart={e=>cardTouch.onTouchStart(t.id,e)} onTouchMove={cardTouch.onTouchMove} onTouchEnd={cardTouch.onTouchEnd} onTouchCancel={cardTouch.onTouchEnd} onContextMenu={e=>{if(window.matchMedia('(hover: none)').matches)e.preventDefault();}}>
    <div className="zp-card-top">{multi&&t.project_id&&projectPill(t.project_id)}{typePill(t.type)}{pill(t.priority)}</div>
    <b>{t.title}</b>{t.description&&<p><Linkify text={t.description}/></p>}
-   <footer><span className={`zp-est${overdue(t)?' is-overdue':''}`}><CalendarDays size={13}/>{estimate(t)}</span><Stack ids={assign[t.id]??[]}/></footer>
+   <footer><span className={`zp-est${overdue(t)?' is-overdue':''}`}><CalendarDays size={13}/>{estimate(t)}</span>{t.repeat&&t.repeat!=='none'&&<span className="zp-est" title={repeatLabel(t.repeat)}><Repeat size={13}/></span>}<Stack ids={assign[t.id]??[]}/></footer>
   </article>)}{!rows.length&&<p className="zp-empty-row">Drop tasks here</p>}</div>
  </section>;})}<button type="button" className="zp-addcol" onClick={()=>setAddingStatus({})}><Plus size={16}/>Add status</button></div>;
 
@@ -301,6 +303,10 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
     <label className="zn-label">Start date<input type="date" className="zn-input" value={form.start_at} onChange={e=>setForm(f=>f&&{...f,start_at:e.target.value})}/></label>
     <label className="zn-label">Due date<input type="date" className="zn-input" value={form.due_at} onChange={e=>setForm(f=>f&&{...f,due_at:e.target.value})}/></label>
    </div>
+   <div className="zn-form-row">
+    <div className="zn-label">Repeat<Dropdown label="Repeat" value={form.repeat} onChange={v=>setForm(f=>f&&{...f,repeat:v,due_at:v!=='none'&&!f.due_at?iso(new Date()):f.due_at})} options={REPEATS}/></div>
+    {form.repeat!=='none'&&<label className="zn-label">Stop repeating after<input type="date" className="zn-input" value={form.repeat_until} min={form.due_at||undefined} onChange={e=>setForm(f=>f&&{...f,repeat_until:e.target.value})}/></label>}
+   </div>
    <label className="zn-label">Type<input className="zn-input" list="zp-types" maxLength={40} value={form.type} onChange={e=>setForm(f=>f&&{...f,type:e.target.value})} placeholder="e.g. Design"/><datalist id="zp-types">{typeOptions.map(t=><option key={t} value={t}/>)}</datalist></label>
    <div className="zn-label">Assign to<AssigneePicker candidates={formMembers??[]} value={form.assignees} onToggle={m=>setForm(f=>f&&{...f,assignees:f.assignees.includes(m)?f.assignees.filter(x=>x!==m):[...f.assignees,m]})}/></div>
    {error&&<p className="zn-error" role="alert">{error}</p>}
@@ -319,7 +325,7 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
 }
 
 // Details panel: edit everything about a task in place and talk about it in comments.
-function TaskDrawer({task,assignees,typeOptions,projectLabel,loadMembers,onClose,onPatch,onToggle,onDelete,onAddStatus}:{onAddStatus:(then:(key:string)=>void)=>void;task:Task;assignees:string[];typeOptions:string[];projectLabel:string;loadMembers:()=>Promise<string[]>;onClose:()=>void;onPatch:(v:Partial<Pick<Task,'title'|'description'|'status'|'type'|'priority'|'start_at'|'due_at'>>)=>Promise<boolean|undefined>;onToggle:(u:string)=>void;onDelete:()=>void}){
+function TaskDrawer({task,assignees,typeOptions,projectLabel,loadMembers,onClose,onPatch,onToggle,onDelete,onAddStatus}:{onAddStatus:(then:(key:string)=>void)=>void;task:Task;assignees:string[];typeOptions:string[];projectLabel:string;loadMembers:()=>Promise<string[]>;onClose:()=>void;onPatch:(v:Partial<Pick<Task,'title'|'description'|'status'|'type'|'priority'|'start_at'|'due_at'|'repeat'|'repeat_until'>>)=>Promise<boolean|undefined>;onToggle:(u:string)=>void;onDelete:()=>void}){
  const {db,me,people,taskStatuses}=useZarn(),confirm=useConfirm();
  const statuses=taskStatuses.length?taskStatuses.map(x=>({key:x.key,label:x.label,color:x.color})):BASE_STATUSES;
  const [title,setTitle]=useState(task.title),[desc,setDesc]=useState(task.description),[type,setType]=useState(task.type),[options,setOptions]=useState<string[]>([]),[comments,setComments]=useState<Comment[]>([]),[text,setText]=useState(''),[sending,setSending]=useState(false),[err,setErr]=useState('');
@@ -345,6 +351,7 @@ function TaskDrawer({task,assignees,typeOptions,projectLabel,loadMembers,onClose
      <dt>Assignees</dt><dd><AssigneePicker candidates={options} value={assignees} onToggle={onToggle}/></dd>
      <dt>Due date</dt><dd><input type="date" className="zp-input" value={task.due_at??''} onChange={e=>{const v=e.target.value||null;if(v&&task.start_at&&task.start_at>v){setErr('The due date can’t be before the start date.');return;}void save({due_at:v});}}/>{overdue&&<span className="zp-overdue">Overdue</span>}</dd>
      <dt>Start date</dt><dd><input type="date" className="zp-input" value={task.start_at??''} onChange={e=>{const v=e.target.value||null;if(v&&task.due_at&&v>task.due_at){setErr('The start date can’t be after the due date.');return;}void save({start_at:v});}}/></dd>
+     <dt>Repeat</dt><dd><Dropdown label="Repeat" value={task.repeat??'none'} onChange={v=>void save({repeat:v,repeat_until:v==='none'?null:task.repeat_until??null,...(v!=='none'&&!task.due_at?{due_at:iso(new Date())}:{})})} options={REPEATS}/>{(task.repeat??'none')!=='none'&&<><label className="zp-muted"> until <input type="date" className="zp-input" value={task.repeat_until??''} min={task.due_at??undefined} onChange={e=>void save({repeat_until:e.target.value||null})}/></label><small className="zp-muted">The next one is made when this is marked done.</small></>}</dd>
      <dt>Priority</dt><dd><Dropdown label="Priority" value={task.priority} onChange={v=>void save({priority:v as Priority})} options={priorities.map(p=>({value:p.key,label:p.label}))}/></dd>
      <dt>Type</dt><dd><input className="zp-input" list="zp-drawer-types" maxLength={40} value={type} onChange={e=>setType(e.target.value)} onBlur={()=>{if(type.trim()!==task.type)void save({type:type.trim()});}} placeholder="e.g. Design"/><datalist id="zp-drawer-types">{typeOptions.map(t=><option key={t} value={t}/>)}</datalist></dd>
      <dt>Project</dt><dd>{task.project_id?<Link href={`/zarn/projects/${task.project_id}`} className="zp-proj">{projectLabel}</Link>:<span className="zp-muted">Personal, no project</span>}</dd>
