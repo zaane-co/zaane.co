@@ -4418,3 +4418,15 @@ a.zno-chip:hover{background:var(--z-hover)}
 /* Letterheads: the foot is drawn at the bottom of every page (Pages view), like a Word footer */
 .zg-page.is-paged[data-lh="bold"]{background:url(/letterhead/bold-page.svg) 50% 0/816px 1080px repeat-y,repeating-linear-gradient(to bottom,#fff 0,#fff 1056px,var(--z-side) 1056px,var(--z-side) 1080px)}
 .zg-page.is-paged[data-lh="classic"]{background:url(/letterhead/classic-page.svg) 50% 0/816px 1080px repeat-y,repeating-linear-gradient(to bottom,#fff 0,#fff 1056px,var(--z-side) 1056px,var(--z-side) 1080px)}
+
+/* Share to ZARN: the screen that opens when something is shared from another app */
+.zsh{max-width:620px}
+.zsh-card{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--z-border);border-radius:14px;background:var(--z-panel);margin-bottom:14px}
+.zsh-text{margin:0;white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.5;max-height:40vh;overflow:auto}
+.zsh-files{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.zsh-files li{display:flex;align-items:center;gap:8px;font-size:13px}.zsh-files li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zsh-files small{color:var(--z-muted)}
+.zsh-acts{display:flex;flex-direction:column;gap:10px}
+.zsh-act{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--z-border);border-radius:14px;background:var(--z-panel);color:var(--z-fg);text-align:left;cursor:pointer}
+.zsh-act:hover:not(:disabled){border-color:var(--z-muted)}.zsh-act:disabled{opacity:.6}
+.zsh-act>span{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}.zsh-act b{font-size:14px}.zsh-act small{font-size:12px;color:var(--z-muted);line-height:1.4}
+.zsh-chat{cursor:default}.zsh-chat select{width:100%}
+.zsh-done{align-items:center;text-align:center;padding:26px 16px}.zsh-done svg{color:#16a34a}

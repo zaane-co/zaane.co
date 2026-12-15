@@ -1,6 +1,6 @@
 // ZARN service worker: makes ZARN installable and shows a friendly screen when offline.
 // Pages and data always come fresh from the network (chat must never show stale messages).
-const CACHE = 'zarn-v2';
+const CACHE = 'zarn-v3';
 const OFFLINE = '/zarn-offline.html';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll([OFFLINE, '/zarn-icons/logo-192.png'])).then(() => self.skipWaiting()));
@@ -8,7 +8,30 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== 'zarn-nav').map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+// Share to ZARN: another app sends text, a link or files here. Keep them in this browser (any size) and open the Share screen to choose where they go.
+function shareDb() {
+  return new Promise((ok, no) => { const r = indexedDB.open('zarn-share', 1); r.onupgradeneeded = () => r.result.createObjectStore('items', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+}
+async function takeShare(request) {
+  try {
+    const form = await request.formData();
+    const files = [];
+    for (const f of form.getAll('files')) if (f && typeof f === 'object' && f.size !== undefined) files.push({ name: f.name || 'file', type: f.type || 'application/octet-stream', blob: f });
+    const id = crypto.randomUUID();
+    const db = await shareDb();
+    await new Promise((ok, no) => {
+      const tx = db.transaction('items', 'readwrite'), st = tx.objectStore('items'), old = Date.now() - 864e5;
+      st.openCursor().onsuccess = e => { const c = e.target.result; if (c) { if (c.value.at < old) c.delete(); c.continue(); } };
+      st.put({ id, title: String(form.get('title') || ''), text: String(form.get('text') || ''), url: String(form.get('url') || ''), files, at: Date.now() });
+      tx.oncomplete = ok; tx.onerror = () => no(tx.error);
+    });
+    return Response.redirect(new URL('/zarn/share?id=' + id, self.location.origin).href, 303);
+  } catch (_) {
+    return Response.redirect(new URL('/zarn/share', self.location.origin).href, 303);
+  }
+}
 self.addEventListener('fetch', e => {
+  if (e.request.method === 'POST' && new URL(e.request.url).pathname === '/zarn/share-target') { e.respondWith(takeShare(e.request)); return; }
   if (e.request.mode !== 'navigate') return;
   e.respondWith(fetch(e.request).catch(() => caches.match(OFFLINE)));
 });
