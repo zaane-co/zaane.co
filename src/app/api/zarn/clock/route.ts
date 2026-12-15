@@ -17,6 +17,7 @@ const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('team')}),
  z.object({action:z.literal('entries'),user_id:z.string().uuid(),from:day,to:day}),
  z.object({action:z.literal('edit'),id:z.string().uuid(),clock_in:z.string().max(40),clock_out:z.string().max(40).nullable(),reason:z.string().trim().min(3).max(300)}),
+ z.object({action:z.literal('member_hours'),user_id:z.string().uuid(),day_hours:z.number().min(1).max(24).nullable()}),
  z.object({action:z.literal('settings'),location_mode:z.enum(['off','record']),day_hours:z.number().min(1).max(24)}),
 ]);
 type Me=NonNullable<Awaited<ReturnType<typeof zarnMember>>>;
@@ -25,9 +26,12 @@ const sees=async(db:Svc,me:Me)=>{
  const {data}=await db.from('zarn_member_roles').select('role:zarn_roles(auto_assign)').eq('user_id',me.user_id);
  return (data??[]).some(r=>(r.role as unknown as {auto_assign:boolean}|null)?.auto_assign);
 };
-const settingsOf=async(db:Svc):Promise<ClockSettings>=>{
+const settingsOf=async(db:Svc,userId?:string):Promise<ClockSettings>=>{
  const {data}=await db.from('zarn_time_settings').select('location_mode,day_hours').eq('id',true).maybeSingle();
- return {location_mode:(data?.location_mode as 'off'|'record')??'off',day_hours:Number(data?.day_hours??8)};
+ const def=Number(data?.day_hours??8);
+ // a personal figure, if an admin set one (ignored if that table isn't there yet)
+ const own=userId?(await db.from('zarn_time_member_hours').select('day_hours').eq('user_id',userId).maybeSingle()).data:null;
+ return {location_mode:(data?.location_mode as 'off'|'record')??'off',day_hours:own?Number(own.day_hours):def,default_hours:def};
 };
 const openOf=async(db:Svc,userId:string)=>((await db.from('zarn_time_entries').select(ENTRY_COLUMNS).eq('user_id',userId).is('clock_out',null).maybeSingle()).data as Entry|null)??null;
 // What the clock button and the Time page need: the open entry, this week's entries, and the settings.
@@ -36,7 +40,7 @@ async function status(db:Svc,me:Me){
  const [open,{data:week},settings,canSeeAll]=await Promise.all([
   openOf(db,me.user_id),
   db.from('zarn_time_entries').select(ENTRY_COLUMNS).eq('user_id',me.user_id).gte('clock_in',from).order('clock_in',{ascending:false}).limit(300),
-  settingsOf(db),sees(db,me),
+  settingsOf(db,me.user_id),sees(db,me),
  ]);
  return Response.json({now,open,week:(week??[]) as Entry[],settings,canSeeAll,admin:me.zarnAdmin});
 }
@@ -76,6 +80,11 @@ export async function POST(request:Request){
   return status(db,me);
  }
 
+ if(b.action==='member_hours'){
+  if(!me.zarnAdmin)return fail('Only a ZARN admin can set a person\'s hours.',403);
+  const {error}=b.day_hours===null?await db.from('zarn_time_member_hours').delete().eq('user_id',b.user_id):await db.from('zarn_time_member_hours').upsert({user_id:b.user_id,day_hours:b.day_hours,updated_by:me.user_id,updated_at:nowIso});
+  return error?fail('Could not save that person\'s hours.'):Response.json({ok:true});
+ }
  if(b.action==='settings'){
   if(!me.zarnAdmin)return fail('Only a ZARN admin can change the clock settings.',403);
   const {error}=await db.from('zarn_time_settings').update({location_mode:b.location_mode,day_hours:b.day_hours,updated_by:me.user_id,updated_at:nowIso}).eq('id',true);
@@ -85,15 +94,18 @@ export async function POST(request:Request){
  if(b.action==='team'){
   if(!await sees(db,me))return fail('This is for admins and the roles that oversee the team.',403);
   const now=Date.now(),today=dayKey(now),from=dayStartIso(weekStart(today));
-  const [{data:members},{data:week},{data:open}]=await Promise.all([
+  const [{data:members},{data:week},{data:open},{data:hrs}]=await Promise.all([
    db.from('zarn_members').select('user_id,display_name,title,account_type,deactivated_at').order('display_name'),
    db.from('zarn_time_entries').select(ENTRY_COLUMNS).gte('clock_in',from).order('clock_in',{ascending:false}).limit(5000),
    db.from('zarn_time_entries').select(ENTRY_COLUMNS).is('clock_out',null),
+   db.from('zarn_time_member_hours').select('user_id,day_hours'),
   ]);
+  const own=new Map((hrs??[]).map(h=>[h.user_id as string,Number(h.day_hours)]));
+  const dflt=(await settingsOf(db)).default_hours;
   const entries=[...new Map([...(week??[]),...(open??[])].map(e=>[(e as Entry).id,e as Entry])).values()];
   const people=(members??[]).filter(m=>m.account_type==='member'&&!m.deactivated_at).map(m=>{
    const mine=entries.filter(e=>e.user_id===m.user_id),cur=mine.find(e=>!e.clock_out)??null,last=mine.filter(e=>e.clock_out).sort((a,c)=>c.clock_out!.localeCompare(a.clock_out!))[0]??null;
-   return {user_id:m.user_id,name:m.display_name,title:m.title,state:cur?(cur.break_started_at?'break':'in'):'out',since:cur?.clock_in??null,stale:cur?isStale(cur,now):false,lastOut:last?.clock_out??null,
+   return {user_id:m.user_id,hours:own.get(m.user_id)??dflt,custom:own.has(m.user_id),name:m.display_name,title:m.title,state:cur?(cur.break_started_at?'break':'in'):'out',since:cur?.clock_in??null,stale:cur?isStale(cur,now):false,lastOut:last?.clock_out??null,
     todaySeconds:mine.filter(e=>dayKey(e.clock_in)===today).reduce((s,e)=>s+workedSeconds(e,now),0),weekSeconds:mine.filter(e=>e.clock_in>=from).reduce((s,e)=>s+workedSeconds(e,now),0),inLoc:cur?.in_loc??null};
   });
   return Response.json({now,people,settings:await settingsOf(db)});

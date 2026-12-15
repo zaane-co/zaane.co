@@ -12,7 +12,7 @@ function useNow(){const [n,set]=useState(()=>Date.now());useEffect(()=>{const t=
 // Time: your own hours (clock, today, this week, a list of days you can correct), and for admins and the roles that oversee the team,
 // who is in right now, everyone's hours, a CSV for payroll and the settings.
 type Tab='mine'|'team'|'settings';
-type Person={user_id:string;name:string;title:string;state:'in'|'break'|'out';since:string|null;stale:boolean;lastOut:string|null;todaySeconds:number;weekSeconds:number;inLoc:Entry['in_loc']};
+type Person={user_id:string;name:string;title:string;state:'in'|'break'|'out';since:string|null;stale:boolean;lastOut:string|null;todaySeconds:number;weekSeconds:number;inLoc:Entry['in_loc'];hours:number;custom:boolean};
 
 // Entries are shown and edited in Lagos time whatever the phone's clock says.
 const lagosLocal=(iso:string)=>new Date(iso).toLocaleString('sv-SE',{timeZone:'Africa/Lagos'}).slice(0,16).replace(' ','T');
@@ -75,7 +75,18 @@ function Mine(){
  </>;
 }
 
-function Team({admin,target}:{admin:boolean;target:number}){
+function HoursEdit({p,onDone}:{p:Person;onDone:()=>void}){
+ const [v,setV]=useState(String(p.hours)),[busy,setBusy]=useState(false),[msg,setMsg]=useState('');
+ async function save(reset:boolean){
+  const h=Number(v);if(!reset&&!(h>=1&&h<=24)){setMsg('Between 1 and 24.');return;}
+  setBusy(true);setMsg('');const r=await clockApi({action:'member_hours',user_id:p.user_id,day_hours:reset?null:h});setBusy(false);
+  if(!r.ok||r.data.error){setMsg(r.data.error??'Could not save.');return;}
+  setMsg(reset?'Back to the default.':'Saved.');onDone();
+ }
+ return <div className="zck-hours"><label>Hours in a day for {p.name.split(' ')[0]}<input className="zn-input" inputMode="decimal" value={v} onChange={e=>setV(e.target.value)}/></label><button type="button" className="zn-btn is-primary" disabled={busy} onClick={()=>void save(false)}>Save</button>{p.custom&&<button type="button" className="zn-btn" disabled={busy} onClick={()=>void save(true)}>Use the default</button>}{msg&&<span className="zck-muted">{msg}</span>}</div>;
+}
+
+function Team({admin}:{admin:boolean}){
  const {people}=useZarn();
  const [list,setList]=useState<Person[]|null>(null),[err,setErr]=useState(''),[open,setOpen]=useState<string|null>(null),[rows,setRows]=useState<Entry[]|null>(null),[editing,setEditing]=useState<Entry|null>(null),[tick,setTick]=useState(0);
  const nowMs=useNow(),today=dayKey(nowMs);
@@ -99,7 +110,7 @@ function Team({admin,target}:{admin:boolean;target:number}){
     <span className="zck-nums"><b>{fmtHM(p.weekSeconds)}</b><small>this week</small></span>
     {mapLink(p.inLoc)&&<a className="zck-pin" href={mapLink(p.inLoc)!} target="_blank" rel="noreferrer" aria-label="Where they clocked in" onClick={e=>e.stopPropagation()}><MapPin size={14}/></a>}
    </button>
-   {open===p.user_id&&<div className="zck-more">{rows===null?<p className="zn-loading">Loading…</p>:<Days entries={rows} now={nowMs} target={target} canEdit={admin} onEdit={setEditing}/>}</div>}
+   {open===p.user_id&&<div className="zck-more">{rows===null?<p className="zn-loading">Loading…</p>:<Days entries={rows} now={nowMs} target={p.hours} canEdit={admin} onEdit={setEditing}/>}{admin&&<HoursEdit p={p} onDone={load}/>}</div>}
   </li>)}</ul>}
   <div className="zck-export"><b>Export for payroll</b>
    <label>From<input type="date" className="zn-input" value={from} max={to} onChange={e=>setFrom(e.target.value)}/></label>
@@ -111,7 +122,7 @@ function Team({admin,target}:{admin:boolean;target:number}){
 
 function Settings(){
  const c=useClock();
- const [mode,setMode]=useState<'off'|'record'>(c?.data?.settings.location_mode??'off'),[hours,setHours]=useState(String(c?.data?.settings.day_hours??8)),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
+ const [mode,setMode]=useState<'off'|'record'>(c?.data?.settings.location_mode??'off'),[hours,setHours]=useState(String(c?.data?.settings.default_hours??8)),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
  async function save(){
   const h=Number(hours);if(!(h>=1&&h<=24)){setMsg('Hours per day must be between 1 and 24.');return;}
   setBusy(true);setMsg('');const d=await c?.call({action:'settings',location_mode:mode,day_hours:h});setBusy(false);setMsg(d?'Saved.':c?.err||'Could not save.');
@@ -121,7 +132,7 @@ function Settings(){
    <label className="zck-opt"><input type="radio" name="loc" checked={mode==='off'} onChange={()=>setMode('off')}/><span><b>Off</b><small>No location is asked for or saved.</small></span></label>
    <label className="zck-opt"><input type="radio" name="loc" checked={mode==='record'} onChange={()=>setMode('record')}/><span><b>Record where people clock in and out</b><small>The phone asks for permission at the moment of clocking in or out, and the place is saved with that entry. Nothing is tracked in between. If someone says no, they can still clock in and it shows as “location not shared”. Tell staff in writing that this is collected.</small></span></label>
   </fieldset>
-  <label className="zn-label">Hours in a normal day<input className="zn-input" inputMode="decimal" value={hours} onChange={e=>setHours(e.target.value)}/><small className="zck-muted">Only used for the “of 8h” progress bar. Nobody is marked late.</small></label>
+  <label className="zn-label">Hours in a normal day (everyone, unless set for a person on the Team tab)<input className="zn-input" inputMode="decimal" value={hours} onChange={e=>setHours(e.target.value)}/><small className="zck-muted">Only used for the “of 8h” progress bar. Nobody is marked late.</small></label>
   <div><button type="button" className="zn-btn is-primary" disabled={busy} onClick={()=>void save()}>{busy?'Saving…':'Save settings'}</button>{msg&&<span className="zck-muted"> {msg}</span>}</div>
  </div>;
 }
@@ -134,7 +145,7 @@ export default function TimePage(){
   <header className="zn-page-head"><div><h1><ClockIcon size={20}/>Time</h1><p>Clock in and out, and see your hours.</p></div></header>
   {tabs.length>1&&<div className="zn-pills" role="tablist" aria-label="Time">{tabs.map(([k,l,i])=><button key={k} type="button" role="tab" aria-selected={tab===k} className={tab===k?'is-on':''} onClick={()=>setTab(k)}>{i}{l}</button>)}</div>}
   {tab==='mine'&&<Mine/>}
-  {tab==='team'&&see&&<Team admin={admin} target={c?.data?.settings.day_hours??8}/>}
+  {tab==='team'&&see&&<Team admin={admin}/>}
   {tab==='settings'&&admin&&<Settings/>}
  </div>;
 }

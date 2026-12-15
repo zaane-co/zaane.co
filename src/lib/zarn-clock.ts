@@ -1,7 +1,7 @@
 // Clock in: shared rules for time entries. Pure functions, used by the server and the screens.
 export type Loc={lat:number;lng:number;acc?:number}|{status:'denied'|'unavailable'};
 export type Entry={id:string;user_id:string;clock_in:string;clock_out:string|null;break_seconds:number;break_started_at:string|null;note:string;in_loc:Loc|null;out_loc:Loc|null;edited_by:string|null;edited_at:string|null;edit_reason:string|null};
-export type ClockSettings={location_mode:'off'|'record';day_hours:number};
+export type ClockSettings={location_mode:'off'|'record';day_hours:number;default_hours:number};
 export const ENTRY_COLUMNS='id,user_id,clock_in,clock_out,break_seconds,break_started_at,note,in_loc,out_loc,edited_by,edited_at,edit_reason';
 const ZONE='Africa/Lagos',HOUR=3600e3;
 // A session still open after this long is probably a forgotten clock-out: the screens ask the person to fix it.

@@ -4480,3 +4480,5 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zck-textbtn{border:0;background:none;padding:0;font:inherit;color:var(--z-muted);cursor:pointer}.zck-textbtn:hover{color:var(--z-fg);text-decoration:underline}
 .zck-mini-foot .zck-link{color:var(--z-muted)}.zck-mini-foot .zck-link:hover{color:var(--z-fg)}
 @media (max-width:480px){.zck-mini-acts{width:100%}.zck-mini-acts>*{flex:1;justify-content:center}}
+
+.zck-hours{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--z-border)}.zck-hours label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--z-muted)}.zck-hours .zn-input{width:90px}
