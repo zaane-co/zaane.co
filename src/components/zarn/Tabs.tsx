@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import {useState} from 'react';
+import {ClockPanel} from './Clock';
 import {HardDrive,FileText,Bookmark,AtSign,TrendingUp,Bell,Files,FolderKanban,Sparkles,ListChecks,Volume2,VolumeX,Briefcase,ChevronRight,Contact,Download,LayoutDashboard,LogOut,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users} from 'lucide-react';
 import {useAdminTheme,writeTheme} from '@/lib/admin-theme';
 import {useZarn} from './ZarnProvider';
@@ -31,6 +32,7 @@ export function HomeTab(){
    <Link href="/zarn/activity" className="zn-tab-action" aria-label="Activity"><Bell size={20}/></Link>
    <button type="button" className="zn-tab-action" aria-label="New message" onClick={()=>open('dm')}><MessageSquarePlus size={20}/>{badges.dms>0&&<i className="zn-ping"/>}</button></span>}>
   <Invites/>
+  {!guest&&<div className="zck-card zck-home"><ClockPanel compact/></div>}
   <button type="button" className="zn-search-bar" onClick={()=>open('search')}><Search size={16}/>Search messages</button>
   {starred.length>0&&<Group label="Starred">{starred.map(c=><ChannelRow key={c.id} c={c} big/>)}</Group>}
   <Group label="Channels" add={canCreate?()=>open('channel'):undefined}>

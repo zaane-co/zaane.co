@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 import {deliverDrop,hasDropTarget,isFileDrag} from './drop';
 import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
-import {HardDrive,BookUser,StickyNote,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,BarChart3,Tags,PieChart,Gauge,Activity,CalendarDays} from 'lucide-react';
+import {Clock,HardDrive,BookUser,StickyNote,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,BarChart3,Tags,PieChart,Gauge,Activity,CalendarDays} from 'lucide-react';
 import {useAdminTheme,writeTheme} from '@/lib/admin-theme';
 import {useZarn} from './ZarnProvider';
 import {Avatar} from './format';
@@ -28,6 +28,7 @@ import ConfirmProvider from './ConfirmProvider';
 import NoteWindow from './NoteWindow';
 import {usePushState} from '@/lib/zarn-push-client';
 import CallProvider from './CallProvider';
+import {ClockProvider,ClockRail} from './Clock';
 import {ChannelRow,ShellCtx,useNav,type Dialog} from './nav';
 
 type Area='chat'|'business'|'finance'|'performance'|'clients'|'projects'|'drive'|'mail';
@@ -113,7 +114,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
  const openProfile=(uid:string|null)=>{if(uid&&!profileId){try{history.pushState({...(history.state??{}),znProfile:1},'',location.href);}catch{}}setProfileId(uid);};
  const leaveProfile=()=>{const st=history.state as {znProfile?:number}|null;if(st?.znProfile){const rest={...st};delete rest.znProfile;try{history.replaceState(rest,'',location.href);}catch{}}setProfileId(null);};
  const closeProfile=()=>{if((history.state as {znProfile?:number}|null)?.znProfile)history.back();else setProfileId(null);};
- return <ConfirmProvider><CallProvider><ShellCtx.Provider value={{open:setDialog,profile:openProfile}}>
+ return <ConfirmProvider><CallProvider><ClockProvider><ShellCtx.Provider value={{open:setDialog,profile:openProfile}}>
  <div className={`zarn${light?' is-light':''}${isTab?' is-tab':' is-deep'}${routeArea==='drive'||routeArea==='mail'?' is-drive':''}${fileDrag&&hasDropTarget()?' is-file-drag':''}`} data-lenis-prevent>
   <div className="zn-nav-wrap">
    <nav className="zn-rail" aria-label="Areas">
@@ -128,6 +129,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
     {!guest&&railBtn('clients',<Briefcase size={20}/>,'Clients',badges.clients)}
     {!guest&&<button type="button" className={`zn-rail-btn${dialog==='assistant'?' is-on':''}`} aria-pressed={dialog==='assistant'} onClick={()=>setDialog('assistant')}><span className="zn-rail-icon zn-rail-zbot"><ZBotMark size={22}/></span><small>Z-BOT</small></button>}
     <div className="zn-rail-foot">
+     {!guest&&<ClockRail/>}
      <button type="button" className="zn-rail-round" aria-label="New message" data-tip="New message" onClick={()=>setDialog('dm')}><Plus size={20}/></button>
      <button type="button" className="zn-rail-round" aria-label={light?'Dark mode':'Light mode'} data-tip={light?'Dark mode':'Light mode'} onClick={()=>writeTheme(!light)}>{light?<Moon size={18}/>:<Sun size={18}/>}</button>
      <button type="button" className={`zn-rail-me${z.away?' is-away':''}`} aria-label="Your account" aria-haspopup="menu" aria-expanded={meMenu} onClick={()=>setMeMenu(v=>!v)}><Avatar m={me} size={34} online={!z.away}/></button>
@@ -184,6 +186,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
  {link('/zarn/people',<BookUser size={18} strokeWidth={1.75}/>,'Directories')}</>)}
       {section('tasks','Tasks',<>
        {link('/zarn/todos',<ListChecks size={18} strokeWidth={1.75}/>,'To-dos',z.dueTasks)}
+       {!guest&&link('/zarn/time',<Clock size={18} strokeWidth={1.75}/>,'Time')}
        {!guest&&(me.zarnAdmin||z.rolesOf(me.user_id).some(r=>r.auto_assign))&&link('/zarn/team',<Users size={18} strokeWidth={1.75}/>,'Team progress')}</>)}
       {starred.length>0&&section('starred','Starred',starred.map(c=><ChannelRow key={c.id} c={c}/>))}
       <Invites/>
@@ -310,7 +313,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
   </div></div>}
  {me.account_type!=='guest'&&<NoteWindow/>}
  </div>
- </ShellCtx.Provider></CallProvider></ConfirmProvider>;
+ </ShellCtx.Provider></ClockProvider></CallProvider></ConfirmProvider>;
 }
 
 export async function signOut(){await fetch('/api/zarn/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});window.location.assign('/zarn/login');}
