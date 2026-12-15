@@ -34,7 +34,7 @@ export default function TeamProgress(){
  const folders=useMemo(()=>{
   const by=new Map<string,T[]>();
   for(const t of tasks??[]){const who=links[t.id]?.length?links[t.id]!:[UNASSIGNED];for(const u of who)(by.get(u)??by.set(u,[]).get(u)!).push(t);}
-  const list=[...by.entries()].map(([user,ts])=>{
+  const list=[...by.entries()].filter(([user])=>user===UNASSIGNED||!people[user]?.deactivated_at).map(([user,ts])=>{
    const counts:Record<string,number>={};for(const t of ts)counts[t.status]=(counts[t.status]??0)+1;
    const overdue=ts.filter(t=>t.status!=='done'&&t.due_at&&t.due_at<now).length;
    return {user,ts,counts,overdue,done:counts.done??0};
