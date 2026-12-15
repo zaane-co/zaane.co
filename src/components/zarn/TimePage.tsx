@@ -31,7 +31,7 @@ function EditEntry({entry,onClose,onSaved}:{entry:Entry;onClose:()=>void;onSaved
  }
  return <Modal title="Correct this entry" onClose={onClose}><form className="zn-modal-body" onSubmit={e=>void save(e)}>
   <label className="zn-label">Clocked in<input type="datetime-local" className="zn-input" value={cin} onChange={e=>setCin(e.target.value)} required/></label>
-  {entry.clock_out&&<label className="zn-label">Clocked out<input type="datetime-local" className="zn-input" value={cout} onChange={e=>setCout(e.target.value)} required/></label>}
+  <label className="zn-label">{entry.clock_out?'Clocked out':'Clocked out (leave empty if still working)'}<input type="datetime-local" className="zn-input" value={cout} onChange={e=>setCout(e.target.value)} required={!!entry.clock_out}/></label>
   <label className="zn-label">Reason<input className="zn-input" value={reason} maxLength={300} onChange={e=>setReason(e.target.value)} placeholder="e.g. I forgot to clock out" required/></label>
   <p className="zck-muted">Times are in Lagos time. The entry will show as edited, with your reason.</p>
   {err&&<p className="zn-error" role="alert">{err}</p>}
@@ -143,9 +143,11 @@ export default function TimePage(){
  const tabs:[Tab,string,React.ReactNode][]=[['mine','My time',<ClockIcon key="m" size={15}/>],...(see?[['team','Team',<Users key="t" size={15}/>] as [Tab,string,React.ReactNode]]:[]),...(admin?[['settings','Settings',<Settings2 key="s" size={15}/>] as [Tab,string,React.ReactNode]]:[])];
  return <div className="zn-page zck-page">
   <header className="zn-page-head"><div><h1><ClockIcon size={20}/>Time</h1><p>Clock in and out, and see your hours.</p></div></header>
-  {tabs.length>1&&<div className="zn-pills" role="tablist" aria-label="Time">{tabs.map(([k,l,i])=><button key={k} type="button" role="tab" aria-selected={tab===k} className={tab===k?'is-on':''} onClick={()=>setTab(k)}>{i}{l}</button>)}</div>}
+  <div className="zck-body" data-lenis-prevent>
+  {tabs.length>1&&<div className="zn-pills zck-tabs" role="tablist" aria-label="Time">{tabs.map(([k,l,i])=><button key={k} type="button" role="tab" aria-selected={tab===k} className={tab===k?'is-on':''} onClick={()=>setTab(k)}>{i}{l}</button>)}</div>}
   {tab==='mine'&&<Mine/>}
   {tab==='team'&&see&&<Team admin={admin}/>}
   {tab==='settings'&&admin&&<Settings/>}
+  </div>
  </div>;
 }

@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {serviceClient} from '@/lib/supabase/server';
 import {zarnMember} from '@/lib/zarn-server';
-import {ENTRY_COLUMNS,addDays,checkEntry,cleanLoc,clockTime,dayKey,dayStartIso,mapLink,weekStart,workedSeconds,isStale,type ClockSettings,type Entry} from '@/lib/zarn-clock';
+import {ENTRY_COLUMNS,MAX_ENTRY_HOURS,addDays,checkEntry,cleanLoc,clockTime,dayKey,dayStartIso,mapLink,weekStart,workedSeconds,isStale,type ClockSettings,type Entry} from '@/lib/zarn-clock';
 // Clock in. Every time comes from this server's clock, never the phone's. A person reads their own entries; admins and roles that oversee
 // (the ones switched to "add to every task", like HR and Operations) can also see everyone's. Only admins change the settings.
 export const runtime='nodejs';
@@ -65,6 +65,7 @@ export async function POST(request:Request){
  if(b.action==='out'){
   const open=await openOf(db,me.user_id);
   if(open){
+   if(Date.now()-Date.parse(open.clock_in)>MAX_ENTRY_HOURS*36e5)return fail('This session has been open for over 24 hours, so the time may be wrong. Tap the pencil on it, set the time you really finished, and it will close.');
    const settings=await settingsOf(db);
    const brk=open.break_started_at?Math.max(0,Math.round((Date.now()-Date.parse(open.break_started_at))/1000)):0;
    const note=(b.note??'').trim()||open.note;
@@ -75,8 +76,9 @@ export async function POST(request:Request){
  }
  if(b.action==='break'){
   const open=await openOf(db,me.user_id);if(!open)return fail('Clock in first.');
-  if(b.on&&!open.break_started_at)await db.from('zarn_time_entries').update({break_started_at:nowIso}).eq('id',open.id);
-  if(!b.on&&open.break_started_at)await db.from('zarn_time_entries').update({break_started_at:null,break_seconds:open.break_seconds+Math.max(0,Math.round((Date.now()-Date.parse(open.break_started_at))/1000))}).eq('id',open.id);
+  // the extra conditions make a double tap (or two devices) count the break once
+  if(b.on&&!open.break_started_at)await db.from('zarn_time_entries').update({break_started_at:nowIso}).eq('id',open.id).is('break_started_at',null).is('clock_out',null);
+  if(!b.on&&open.break_started_at)await db.from('zarn_time_entries').update({break_started_at:null,break_seconds:open.break_seconds+Math.max(0,Math.round((Date.now()-Date.parse(open.break_started_at))/1000))}).eq('id',open.id).eq('break_started_at',open.break_started_at).is('clock_out',null);
   return status(db,me);
  }
 
@@ -126,12 +128,19 @@ export async function POST(request:Request){
  const cin=iso(b.clock_in),cout=b.clock_out===null?null:iso(b.clock_out);
  if(!cin||(b.clock_out!==null&&!cout))return fail('Those times are not valid.');
  if(cout===null&&entry.clock_out)return fail('A finished entry needs a clock-out time.');
+ if(!me.zarnAdmin&&Date.now()-Date.parse(cin)>14*864e5)return fail('You can only move an entry within the last 14 days. An admin can change older ones.');
  const around=Date.parse(cin);
  const {data:others}=await db.from('zarn_time_entries').select('id,clock_in,clock_out').eq('user_id',entry.user_id).neq('id',entry.id).gte('clock_in',new Date(around-3*864e5).toISOString()).lte('clock_in',new Date(around+3*864e5).toISOString());
  const problem=checkEntry(Date.parse(cin),cout?Date.parse(cout):null,Date.now(),(others??[]) as {clock_in:string;clock_out:string|null}[]);
  if(problem)return fail(problem);
  const span=cout?Math.round((Date.parse(cout)-Date.parse(cin))/1000):null;
- const {error}=await db.from('zarn_time_entries').update({clock_in:cin,clock_out:cout,...(span!==null&&entry.break_seconds>span?{break_seconds:span}:{}),edited_by:me.user_id,edited_at:nowIso,edit_reason:b.reason}).eq('id',entry.id);
+ // closing an entry that is on a break: the break ends when it ends
+ const endBreak=cout&&!entry.clock_out&&entry.break_started_at?Math.max(0,Math.round((Date.parse(cout)-Date.parse(entry.break_started_at))/1000)):0;
+ const brk=entry.break_seconds+endBreak;
+ // keep the before and after of every correction; if that can't be kept, don't change the entry
+ const {error:auditErr}=await db.from('zarn_time_edits').insert({entry_id:entry.id,user_id:entry.user_id,edited_by:me.user_id,old_in:entry.clock_in,old_out:entry.clock_out,new_in:cin,new_out:cout,reason:b.reason});
+ if(auditErr)return fail('Could not record that change, so nothing was changed. Try again.');
+ const {error}=await db.from('zarn_time_entries').update({clock_in:cin,clock_out:cout,...(cout?{break_started_at:null}:{}),...(span!==null&&brk>span?{break_seconds:span}:{break_seconds:brk}),edited_by:me.user_id,edited_at:nowIso,edit_reason:b.reason}).eq('id',entry.id);
  return error?fail('Could not save that change.'):status(db,me);
 }
 
@@ -148,9 +157,9 @@ export async function GET(request:Request){
  ]);
  const names=new Map((members??[]).map(m=>[m.user_id as string,m.display_name as string]));
  const now=Date.now();
- const lines=[['Name','Date','Clock in','Clock out','Break (min)','Hours worked','Note','Edited','Location at clock in'].join(',')];
+ const lines=[['Name','Date','Clock in','Clock out','Break (min)','Hours worked','Note','Edited','Edit reason','Location at clock in'].join(',')];
  for(const e of (rows??[]) as Entry[]){
-  lines.push([names.get(e.user_id)??'',dayKey(e.clock_in),clockTime(e.clock_in),e.clock_out?clockTime(e.clock_out):'still in',Math.round(e.break_seconds/60),(workedSeconds(e,now)/3600).toFixed(2),e.note,e.edited_at?'yes':'',mapLink(e.in_loc)??''].map(cell).join(','));
+  lines.push([names.get(e.user_id)??'',dayKey(e.clock_in),clockTime(e.clock_in),e.clock_out?clockTime(e.clock_out):'still in',Math.round(e.break_seconds/60),(workedSeconds(e,now)/3600).toFixed(2),e.note,e.edited_at?'yes':'',e.edit_reason??'',mapLink(e.in_loc)??''].map(cell).join(','));
  }
  return new Response(lines.join('\r\n'),{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="time-${from}-to-${to}.csv"`,'Cache-Control':'private, no-store'}});
 }
