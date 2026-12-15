@@ -9,6 +9,17 @@
   "orientation": "portrait",
   "background_color": "#0e0e11",
   "theme_color": "#0a0a0c",
+  "share_target": {
+    "action": "/zarn/share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [{"name": "files", "accept": ["image/*", "video/*", "audio/*", "application/pdf", "text/*", "application/zip", "application/msword", "application/vnd.openxmlformats-officedocument.*", "application/vnd.ms-excel", "application/vnd.ms-powerpoint"]}]
+    }
+  },
   "icons": [
     {"src": "/zarn-icons/logo-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
     {"src": "/zarn-icons/logo-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
