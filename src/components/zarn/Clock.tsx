@@ -51,11 +51,35 @@ export function todaySeconds(c:Ctx){const now=c.now();return sumByDay(c.data?.we
 // The main control: clock in, or the running timer with Break and Clock out. Used in the pop-up, on Home and on the Time page.
 export function ClockPanel({compact}:{compact?:boolean}){
  const c=useClock();const open=c?.data?.open??null;useTick(!!open);
- const [note,setNote]=useState('');
+ const [note,setNote]=useState(''),[showNote,setShowNote]=useState(false);
  if(!c)return null;
  if(!c.data)return <p className="zck-muted">{c.err||'Loading…'}</p>;
  const now=c.now(),target=c.data.settings.day_hours*3600,today=todaySeconds(c),onBreak=!!open?.break_started_at,stale=open?isStale(open,now):false;
  const done=async()=>{await c.clockOut(note.trim()||undefined);setNote('');};
+ const pct=Math.min(100,today/target*100);
+ if(compact)return <div className="zck-mini">
+  <div className="zck-mini-row">
+   <div className="zck-mini-main">
+    <div className="zck-state"><i className={open?(onBreak?'is-break':'is-in'):''}/>{open?(onBreak?'On break':'Working'):'Not clocked in'}{open&&<span className="zck-mini-since">since {clockTime(open.clock_in)}</span>}</div>
+    {open?<div className="zck-mini-timer" aria-live="off">{fmtTimer(workedSeconds(open,now))}</div>:<div className="zck-mini-sub">Ready when you are</div>}
+   </div>
+   <div className="zck-mini-acts">
+    {open?<>
+     <button type="button" className="zn-btn" disabled={c.busy} onClick={()=>void c.setBreak(!onBreak)}>{onBreak?<><Play size={15}/>Back</>:<><Coffee size={15}/>Break</>}</button>
+     <button type="button" className="zn-btn is-primary" disabled={c.busy} onClick={()=>void done()}><LogOut size={15}/>{c.busy?'…':'Clock out'}</button>
+    </>:<button type="button" className="zck-go is-sm" disabled={c.busy} onClick={()=>void c.clockIn(note.trim()||undefined).then(()=>setNote(''))}><ClockIcon size={18}/>{c.busy?'Clocking in…':'Clock in'}</button>}
+   </div>
+  </div>
+  {stale&&<p className="zck-warn" role="alert"><TriangleAlert size={15}/>Running for over 12 hours. If you forgot to clock out, clock out now and fix the time on the Time page.</p>}
+  {showNote&&<input className="zn-input zck-note" autoFocus value={note} maxLength={300} onChange={e=>setNote(e.target.value)} placeholder={open?'Note for this session (optional)':'What are you working on? (optional)'} aria-label="Note"/>}
+  <div className="zck-bar is-thin" role="progressbar" aria-valuemin={0} aria-valuemax={target} aria-valuenow={Math.min(today,target)}><i style={{width:`${pct}%`}}/></div>
+  <div className="zck-mini-foot">
+   <span>Today {fmtHM(today)} of {c.data.settings.day_hours}h</span>
+   <span className="zck-mini-links"><button type="button" className="zck-textbtn" onClick={()=>setShowNote(v=>!v)}>{showNote?'Hide note':'Add note'}</button><Link href="/zarn/time" className="zck-link">Open Time</Link></span>
+  </div>
+  {c.data.settings.location_mode==='record'&&<p className="zck-muted zck-loc"><MapPin size={13}/>Your location is saved when you clock in or out.</p>}
+  {c.err&&<p className="zn-error" role="alert">{c.err}</p>}
+ </div>;
  return <div className={`zck-panel${compact?' is-compact':''}`}>
   {open?<>
    <div className="zck-state"><i className={onBreak?'is-break':'is-in'}/>{onBreak?'On break':'Working'}</div>
