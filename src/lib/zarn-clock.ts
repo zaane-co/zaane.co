@@ -1,18 +1,26 @@
 // Clock in: shared rules for time entries. Pure functions, used by the server and the screens.
 export type Loc={lat:number;lng:number;acc?:number}|{status:'denied'|'unavailable'};
-export type Entry={id:string;user_id:string;clock_in:string;clock_out:string|null;break_seconds:number;break_started_at:string|null;note:string;in_loc:Loc|null;out_loc:Loc|null;edited_by:string|null;edited_at:string|null;edit_reason:string|null};
-export type ClockSettings={location_mode:'off'|'record';day_hours:number;default_hours:number};
-export const ENTRY_COLUMNS='id,user_id,clock_in,clock_out,break_seconds,break_started_at,note,in_loc,out_loc,edited_by,edited_at,edit_reason';
+export type Entry={id:string;user_id:string;clock_in:string;clock_out:string|null;break_seconds:number;break_started_at:string|null;note:string;in_loc:Loc|null;out_loc:Loc|null;edited_by:string|null;edited_at:string|null;edit_reason:string|null;last_seen_at?:string|null;away_seconds?:number;wrapup?:Wrap[]|null;wrapup_skipped?:boolean;review_status?:'approved'|'queried'|null;review_note?:string|null;reviewed_at?:string|null};
+export type Wrap={title:string;action:'done'|'moved'|'not_done';note?:string;date?:string};
+export type DueTask={id:string;title:string;due_at:string;status:string};
+export type ClockSettings={location_mode:'off'|'record';day_hours:number;default_hours:number;away_mode:'off'|'pause';approver_roles:string[]};
+export const ENTRY_COLUMNS='id,user_id,clock_in,clock_out,break_seconds,break_started_at,note,in_loc,out_loc,edited_by,edited_at,edit_reason,last_seen_at,away_seconds,wrapup,wrapup_skipped,review_status,review_note,reviewed_at';
 const ZONE='Africa/Lagos',HOUR=3600e3;
 // A session still open after this long is probably a forgotten clock-out: the screens ask the person to fix it.
 export const STALE_HOURS=12;
 export const MAX_ENTRY_HOURS=24;
+// Away time: the app checks in about every minute while it is on screen. A quiet spell longer than AWAY_GRACE seconds counts as away
+// (less AWAY_CREDIT, the last minute after the final check-in, which still counts as present).
+export const AWAY_GRACE=150,AWAY_CREDIT=60;
+export const awaySince=(lastSeenMs:number,now:number)=>{const gap=(now-lastSeenMs)/1000;return gap>AWAY_GRACE?Math.round(gap-AWAY_CREDIT):0;};
 
 // Time worked in an entry: the time between clock in and out, minus breaks (including a break still running).
-export function workedSeconds(e:Pick<Entry,'clock_in'|'clock_out'|'break_seconds'|'break_started_at'>,now=Date.now()){
+export function workedSeconds(e:Pick<Entry,'clock_in'|'clock_out'|'break_seconds'|'break_started_at'|'last_seen_at'|'away_seconds'>,now=Date.now()){
  const end=e.clock_out?Date.parse(e.clock_out):now;
  const running=e.break_started_at&&!e.clock_out?Math.max(0,now-Date.parse(e.break_started_at))/1000:0;
- return Math.max(0,Math.round((end-Date.parse(e.clock_in))/1000-e.break_seconds-running));
+ // not at the app right now (nobody has checked in for a while, and they are not on a break): that stretch is not counted yet
+ const awayNow=!e.clock_out&&!e.break_started_at&&e.last_seen_at?awaySince(Date.parse(e.last_seen_at),now):0;
+ return Math.max(0,Math.round((end-Date.parse(e.clock_in))/1000-e.break_seconds-running-(e.away_seconds??0)-awayNow));
 }
 export const isStale=(e:Pick<Entry,'clock_in'|'clock_out'>,now=Date.now())=>!e.clock_out&&now-Date.parse(e.clock_in)>STALE_HOURS*HOUR;
 

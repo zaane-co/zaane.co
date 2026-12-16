@@ -40,8 +40,8 @@ function EditEntry({entry,onClose,onSaved}:{entry:Entry;onClose:()=>void;onSaved
 }
 
 // A list of days, newest first, each with its entries.
-function Days({entries,now,target,canEdit,onEdit}:{entries:Entry[];now:number;target:number;canEdit:boolean;onEdit:(e:Entry)=>void}){
- const {people}=useZarn();
+function Days({entries,now,target,canEdit,onEdit,onApprove,onQuery}:{entries:Entry[];now:number;target:number;canEdit:boolean;onEdit:(e:Entry)=>void;onApprove?:(e:Entry)=>void;onQuery?:(e:Entry)=>void}){
+ const {people,me}=useZarn();
  const totals=useMemo(()=>sumByDay(entries,now),[entries,now]);
  const days=[...new Set(entries.map(e=>dayKey(e.clock_in)))].sort().reverse();
  if(!days.length)return <p className="zck-muted zck-empty">No time recorded in this period.</p>;
@@ -50,10 +50,15 @@ function Days({entries,now,target,canEdit,onEdit}:{entries:Entry[];now:number;ta
   <div className="zck-bar is-thin"><i style={{width:`${Math.min(100,(totals.get(d)??0)/(target*3600)*100)}%`}}/></div>
   <ul>{entries.filter(e=>dayKey(e.clock_in)===d).sort((a,b)=>a.clock_in.localeCompare(b.clock_in)).map(e=><li key={e.id}>
    <span className="zck-range">{clockTime(e.clock_in)} – {e.clock_out?clockTime(e.clock_out):<em>now</em>}</span>
-   <span className="zck-meta">{e.break_seconds>0&&`break ${fmtHM(e.break_seconds)} · `}{fmtHM(workedSeconds(e,now))}{e.note&&` · ${e.note}`}</span>
+   <span className="zck-meta">{e.break_seconds>0&&`break ${fmtHM(e.break_seconds)} · `}{(e.away_seconds??0)>=60&&`away ${fmtHM(e.away_seconds??0)} · `}{fmtHM(workedSeconds(e,now))}{e.note&&` · ${e.note}`}</span>
    {e.edited_at&&<span className="zck-edited" title={`${e.edit_reason??''}${e.edited_by?` (by ${people[e.edited_by]?.display_name??'someone'})`:''}`}>edited</span>}
    {mapLink(e.in_loc)&&<a className="zck-pin" href={mapLink(e.in_loc)!} target="_blank" rel="noreferrer" aria-label="Where they clocked in"><MapPin size={13}/></a>}
+   {e.review_status==='approved'&&<span className="zck-chip is-ok">Approved</span>}
+   {e.review_status==='queried'&&<span className="zck-chip is-q">Queried{e.review_note?`: ${e.review_note}`:''}</span>}
+   {onApprove&&onQuery&&e.clock_out&&e.user_id!==me.user_id&&<span className="zck-rev">{e.review_status!=='approved'&&<button type="button" onClick={()=>onApprove(e)}>Approve</button>}<button type="button" onClick={()=>onQuery(e)}>Query</button></span>}
    {canEdit&&<button type="button" className="zck-edit" aria-label="Correct this entry" onClick={()=>onEdit(e)}><Pencil size={13}/></button>}
+   {e.wrapup_skipped&&<p className="zck-wrap">Clocked out without a wrap-up.</p>}
+   {(e.wrapup??[]).some(w=>w.action!=='done')&&<p className="zck-wrap">{(e.wrapup??[]).filter(w=>w.action!=='done').map(w=>w.action==='moved'?`Moved to ${w.date}: ${w.title}`:`Not done: ${w.title}${w.note?` (${w.note})`:''}`).join(' · ')}</p>}
   </li>)}</ul>
  </section>)}</div>;
 }
@@ -86,8 +91,24 @@ function HoursEdit({p,onDone}:{p:Person;onDone:()=>void}){
  return <div className="zck-hours"><label>Hours in a day for {p.name.split(' ')[0]}<input className="zn-input" inputMode="decimal" value={v} onChange={e=>setV(e.target.value)}/></label><button type="button" className="zn-btn is-primary" disabled={busy} onClick={()=>void save(false)}>Save</button>{p.custom&&<button type="button" className="zn-btn" disabled={busy} onClick={()=>void save(true)}>Use the default</button>}{msg&&<span className="zck-muted">{msg}</span>}</div>;
 }
 
+function QueryEntry({entry,onClose,onSaved}:{entry:Entry;onClose:()=>void;onSaved:()=>void}){
+ const [note,setNote]=useState(''),[err,setErr]=useState(''),[busy,setBusy]=useState(false);
+ async function save(e:React.FormEvent){
+  e.preventDefault();setErr('');if(note.trim().length<3){setErr('Say what the question is.');return;}
+  setBusy(true);const r=await clockApi({action:'review',id:entry.id,status:'queried',note:note.trim()});setBusy(false);
+  if(!r.ok||r.data.error){setErr(r.data.error??'Could not save that.');return;}
+  onSaved();onClose();
+ }
+ return <Modal title="Query this entry" onClose={onClose}><form className="zn-modal-body" onSubmit={e=>void save(e)}>
+  <label className="zn-label">What needs explaining?<input className="zn-input" value={note} maxLength={300} onChange={e=>setNote(e.target.value)} placeholder="e.g. Why were two tasks left undone?" required autoFocus/></label>
+  <p className="zck-muted">They will see this on their entry. If it is sorted out, approve it afterwards.</p>
+  {err&&<p className="zn-error" role="alert">{err}</p>}
+  <div className="zn-modal-foot"><button type="button" className="zn-btn" onClick={onClose}>Cancel</button><button className="zn-btn is-primary" disabled={busy}>{busy?'Saving…':'Send query'}</button></div>
+ </form></Modal>;
+}
+
 function Team({admin}:{admin:boolean}){
- const {people}=useZarn();
+ const {people}=useZarn(),clk=useClock(),canApprove=!!clk?.data?.canApprove,[querying,setQuerying]=useState<Entry|null>(null);
  const [list,setList]=useState<Person[]|null>(null),[err,setErr]=useState(''),[open,setOpen]=useState<string|null>(null),[rows,setRows]=useState<Entry[]|null>(null),[editing,setEditing]=useState<Entry|null>(null),[tick,setTick]=useState(0);
  const nowMs=useNow(),today=dayKey(nowMs);
  const [from,setFrom]=useState(weekStart(today)),[to,setTo]=useState(today);
@@ -110,27 +131,36 @@ function Team({admin}:{admin:boolean}){
     <span className="zck-nums"><b>{fmtHM(p.weekSeconds)}</b><small>this week</small></span>
     {mapLink(p.inLoc)&&<a className="zck-pin" href={mapLink(p.inLoc)!} target="_blank" rel="noreferrer" aria-label="Where they clocked in" onClick={e=>e.stopPropagation()}><MapPin size={14}/></a>}
    </button>
-   {open===p.user_id&&<div className="zck-more">{rows===null?<p className="zn-loading">Loading…</p>:<Days entries={rows} now={nowMs} target={p.hours} canEdit={admin} onEdit={setEditing}/>}{admin&&<HoursEdit p={p} onDone={load}/>}</div>}
+   {open===p.user_id&&<div className="zck-more">{rows===null?<p className="zn-loading">Loading…</p>:<Days entries={rows} now={nowMs} target={p.hours} canEdit={admin} onEdit={setEditing} onApprove={canApprove?e=>{void clockApi({action:'review',id:e.id,status:'approved'}).then(()=>setTick(n=>n+1));}:undefined} onQuery={canApprove?setQuerying:undefined}/>}{admin&&<HoursEdit p={p} onDone={load}/>}</div>}
   </li>)}</ul>}
   <div className="zck-export"><b>Export for payroll</b>
    <label>From<input type="date" className="zn-input" value={from} max={to} onChange={e=>setFrom(e.target.value)}/></label>
    <label>To<input type="date" className="zn-input" value={to} min={from} onChange={e=>setTo(e.target.value)}/></label>
    <a className="zn-btn" href={`/api/zarn/clock?from=${from}&to=${to}`}><Download size={15}/>Download CSV</a></div>
+  {querying&&<QueryEntry entry={querying} onClose={()=>setQuerying(null)} onSaved={()=>setTick(n=>n+1)}/>}
   {editing&&<EditEntry entry={editing} onClose={()=>setEditing(null)} onSaved={()=>{setTick(n=>n+1);void load();}}/>}
  </>;
 }
 
 function Settings(){
  const c=useClock();
- const [mode,setMode]=useState<'off'|'record'>(c?.data?.settings.location_mode??'off'),[hours,setHours]=useState(String(c?.data?.settings.default_hours??8)),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
+ const [mode,setMode]=useState<'off'|'record'>(c?.data?.settings.location_mode??'off'),[hours,setHours]=useState(String(c?.data?.settings.default_hours??8)),[away,setAway]=useState<'off'|'pause'>(c?.data?.settings.away_mode??'pause'),[appr,setAppr]=useState<string[]>(c?.data?.settings.approver_roles??[]),{roles}=useZarn(),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
  async function save(){
   const h=Number(hours);if(!(h>=1&&h<=24)){setMsg('Hours per day must be between 1 and 24.');return;}
-  setBusy(true);setMsg('');const d=await c?.call({action:'settings',location_mode:mode,day_hours:h});setBusy(false);setMsg(d?'Saved.':c?.err||'Could not save.');
+  setBusy(true);setMsg('');const d=await c?.call({action:'settings',location_mode:mode,away_mode:away,day_hours:h});if(d)await c?.call({action:'approvers',role_ids:appr});setBusy(false);setMsg(d?'Saved.':c?.err||'Could not save.');
  }
  return <div className="zck-settings">
   <fieldset><legend>Location</legend>
    <label className="zck-opt"><input type="radio" name="loc" checked={mode==='off'} onChange={()=>setMode('off')}/><span><b>Off</b><small>No location is asked for or saved.</small></span></label>
    <label className="zck-opt"><input type="radio" name="loc" checked={mode==='record'} onChange={()=>setMode('record')}/><span><b>Record where people clock in and out</b><small>The phone asks for permission at the moment of clocking in or out, and the place is saved with that entry. Nothing is tracked in between. If someone says no, they can still clock in and it shows as “location not shared”. Tell staff in writing that this is collected.</small></span></label>
+  </fieldset>
+  <fieldset><legend>Who approves time</legend>
+   <small className="zck-muted">Admins can always approve. Pick any roles that can approve and query other people’s days too. They also get to see everyone’s time.</small>
+   {roles.length?roles.map(r=><label key={r.id} className="zck-opt"><input type="checkbox" checked={appr.includes(r.id)} onChange={e=>setAppr(a=>e.target.checked?[...a,r.id]:a.filter(x=>x!==r.id))}/><span><b>{r.name}</b></span></label>):<small className="zck-muted">No roles yet. Create them in Admin → ZARN → Roles.</small>}
+  </fieldset>
+  <fieldset><legend>When someone is away from the app</legend>
+   <label className="zck-opt"><input type="radio" name="away" checked={away==='pause'} onChange={()=>setAway('pause')}/><span><b>Count time only while ZARN is open</b><small>The clock pauses while the app is closed or the phone is locked, and carries on when the person is back. The gap shows as “away” on their entry. Someone working on a locked phone or in another app will see their time run short.</small></span></label>
+   <label className="zck-opt"><input type="radio" name="away" checked={away==='off'} onChange={()=>setAway('off')}/><span><b>Count everything between clock in and clock out</b><small>The usual way: the clock keeps running whether or not the app is open.</small></span></label>
   </fieldset>
   <label className="zn-label">Hours in a normal day (everyone, unless set for a person on the Team tab)<input className="zn-input" inputMode="decimal" value={hours} onChange={e=>setHours(e.target.value)}/><small className="zck-muted">Only used for the “of 8h” progress bar. Nobody is marked late.</small></label>
   <div><button type="button" className="zn-btn is-primary" disabled={busy} onClick={()=>void save()}>{busy?'Saving…':'Save settings'}</button>{msg&&<span className="zck-muted"> {msg}</span>}</div>

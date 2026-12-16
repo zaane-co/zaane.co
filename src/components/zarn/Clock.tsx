@@ -2,11 +2,12 @@
 import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
 import {Clock as ClockIcon,Coffee,LogOut,MapPin,Play,TriangleAlert} from 'lucide-react';
-import {clockTime,fmtHM,fmtTimer,isStale,sumByDay,dayKey,workedSeconds,type ClockSettings,type Entry,type Loc} from '@/lib/zarn-clock';
+import {Modal} from './Dialogs';
+import {addDays,clockTime,fmtHM,fmtTimer,isStale,sumByDay,dayKey,workedSeconds,type ClockSettings,type DueTask,type Entry,type Loc} from '@/lib/zarn-clock';
 
 // Clock in. One shared state for the clock button, the Home card and the Time page, kept fresh from the server
 // (every minute, and whenever the app comes back to the front). The timer ticks on this device but is anchored to the server's clock.
-export type ClockData={open:Entry|null;week:Entry[];settings:ClockSettings;canSeeAll:boolean;admin:boolean};
+export type ClockData={open:Entry|null;week:Entry[];settings:ClockSettings;canSeeAll:boolean;canApprove?:boolean;admin:boolean};
 type Ctx={data:ClockData|null;busy:boolean;err:string;version:number;now:()=>number;call:(body:object)=>Promise<ClockData|null>;clockIn:(note?:string)=>Promise<void>;clockOut:(note?:string)=>Promise<void>;setBreak:(on:boolean)=>Promise<void>;refresh:()=>Promise<void>};
 const C=createContext<Ctx|null>(null);
 export const useClock=()=>useContext(C);
@@ -26,21 +27,25 @@ function place():Promise<Loc>{
 export function ClockProvider({children}:{children:React.ReactNode}){
  const [data,setData]=useState<ClockData|null>(null),[busy,setBusy]=useState(false),[err,setErr]=useState(''),[version,setVersion]=useState(0);
  const offset=useRef(0);
- const apply=useCallback((d:ClockData&{now?:number})=>{if(typeof d.now==='number')offset.current=d.now-Date.now();setData({open:d.open,week:d.week,settings:d.settings,canSeeAll:d.canSeeAll,admin:d.admin});setVersion(v=>v+1);},[]);
+ const apply=useCallback((d:ClockData&{now?:number})=>{if(typeof d.now==='number')offset.current=d.now-Date.now();setData({open:d.open,week:d.week,settings:d.settings,canSeeAll:d.canSeeAll,canApprove:d.canApprove,admin:d.admin});setVersion(v=>v+1);},[]);
  const call=useCallback(async(body:object)=>{
   const r=await clockApi<ClockData>(body);
   if(!r.ok||r.data.error){setErr(r.data.error??'Something went wrong. Try again.');return null;}
   setErr('');apply(r.data);return r.data;
  },[apply]);
- const refresh=useCallback(async()=>{await call({action:'status'});},[call]);
+ // every refresh here is the app being open, so it doubles as the check-in that keeps the clock counting
+ const refresh=useCallback(async()=>{await call({action:'ping'});},[call]);
  // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the clock state from the server after the page opens
  useEffect(()=>{void refresh();const t=setInterval(()=>{if(document.visibilityState==='visible')void refresh();},60000);const v=()=>{if(document.visibilityState==='visible')void refresh();};document.addEventListener('visibilitychange',v);return()=>{clearInterval(t);document.removeEventListener('visibilitychange',v);};},[refresh]);
+ const [wrap,setWrap]=useState<{tasks:DueTask[];note?:string}|null>(null);
+ const finish=useCallback(async(note?:string,wrapup?:object[],skipped?:boolean)=>{setBusy(true);const loc=data?.settings.location_mode==='record'?await place():undefined;await call({action:'out',note,loc,wrapup,skipped});setBusy(false);},[call,data]);
  const run=useCallback(async(body:object)=>{setBusy(true);await call(body);setBusy(false);},[call]);
  const value=useMemo<Ctx>(()=>({data,busy,err,version,now:()=>Date.now()+offset.current,call,refresh,
   clockIn:async note=>{setBusy(true);const loc=data?.settings.location_mode==='record'?await place():undefined;await call({action:'in',note,loc});setBusy(false);},
-  clockOut:async note=>{setBusy(true);const loc=data?.settings.location_mode==='record'?await place():undefined;await call({action:'out',note,loc});setBusy(false);},
-  setBreak:on=>run({action:'break',on})}),[data,busy,err,version,call,refresh,run]);
- return <C.Provider value={value}>{children}</C.Provider>;
+  // before clocking out, ask about today's unfinished tasks (it never blocks: they can skip)
+  clockOut:async note=>{setBusy(true);const r=await clockApi<{tasks:DueTask[]}>({action:'wrapup_tasks'});setBusy(false);const tasks=r.ok?r.data.tasks??[]:[];if(!tasks.length){await finish(note);return;}setWrap({tasks,note});},
+  setBreak:on=>run({action:'break',on})}),[data,busy,err,version,call,refresh,run,finish]);
+ return <C.Provider value={value}>{children}{wrap&&<WrapUp tasks={wrap.tasks} busy={busy} onClose={()=>setWrap(null)} onSkip={()=>{const n=wrap.note;setWrap(null);void finish(n,undefined,true);}} onDone={a=>{const n=wrap.note;setWrap(null);void finish(n,a);}}/>}</C.Provider>;
 }
 
 // A clock that re-renders every second only while something is running.
@@ -113,4 +118,27 @@ export function ClockRail(){
   <button type="button" className={`zn-rail-round zck-rail-btn${run?(onBreak?' is-break':' is-in'):''}`} aria-label={run?'Clock: running':'Clock in'} aria-expanded={open} aria-haspopup="dialog" data-tip={run&&e?`Working ${fmtHM(workedSeconds(e,c.now()))}`:'Clock in'} onClick={()=>setOpen(v=>!v)}><ClockIcon size={18}/></button>
   {open&&<><button type="button" className="zn-scrim" aria-label="Close" onClick={()=>setOpen(false)}/><div className="zck-pop" role="dialog" aria-label="Clock"><ClockPanel compact/></div></>}
  </div>;
+}
+
+type Pick1={action:'done'|'moved'|'not_done';note:string;date:string};
+// Shown when someone clocks out with tasks due today (or overdue) that are not done: say what happened to each one.
+function WrapUp({tasks,busy,onClose,onSkip,onDone}:{tasks:DueTask[];busy:boolean;onClose:()=>void;onSkip:()=>void;onDone:(a:{task_id:string;action:string;note?:string;date?:string}[])=>void}){
+ const [p,setP]=useState<Record<string,Pick1>>({});
+ const [todayKey]=useState(()=>dayKey(Date.now())),tomorrow=addDays(todayKey,1);
+ const set=(id:string,v:Partial<Pick1>)=>setP(o=>{const base:Pick1={action:'done',note:'',date:tomorrow};return {...o,[id]:{...base,...(o[id]??{}),...v}};});
+ const ok=tasks.every(t=>{const x=p[t.id];return !!x&&(x.action==='done'||(x.action==='moved'&&x.date>todayKey)||(x.action==='not_done'&&x.note.trim().length>=3));});
+ return <Modal title="Before you clock out" onClose={onClose}><div className="zn-modal-body">
+  <p className="zck-muted">These tasks were due today or earlier and are not done. Say what happened to each one.</p>
+  <ul className="zck-wrapup">{tasks.map(t=>{const x=p[t.id];return <li key={t.id}>
+   <b>{t.title}</b><small>Due {t.due_at}</small>
+   <div className="zck-seg" role="group" aria-label={t.title}>
+    <button type="button" className={x?.action==='done'?'is-on':''} onClick={()=>set(t.id,{action:'done'})}>Done</button>
+    <button type="button" className={x?.action==='moved'?'is-on':''} onClick={()=>set(t.id,{action:'moved'})}>Move to another day</button>
+    <button type="button" className={x?.action==='not_done'?'is-on':''} onClick={()=>set(t.id,{action:'not_done'})}>Not done</button>
+   </div>
+   {x?.action==='moved'&&<input type="date" className="zn-input" min={tomorrow} value={x.date} onChange={e=>set(t.id,{date:e.target.value})} aria-label="New due date"/>}
+   {x?.action==='not_done'&&<input className="zn-input" maxLength={300} value={x.note} onChange={e=>set(t.id,{note:e.target.value})} placeholder="Why? For example: waiting on the client" aria-label="Reason"/>}
+  </li>;})}</ul>
+  <div className="zn-modal-foot"><button type="button" className="zn-btn" onClick={onSkip} disabled={busy}>Clock out without answering</button><button type="button" className="zn-btn is-primary" disabled={!ok||busy} onClick={()=>onDone(tasks.map(t=>({task_id:t.id,action:p[t.id]!.action,...(p[t.id]!.action==='not_done'?{note:p[t.id]!.note.trim()}:{}),...(p[t.id]!.action==='moved'?{date:p[t.id]!.date}:{})})))}>{busy?'Clocking out…':'Save and clock out'}</button></div>
+ </div></Modal>;
 }
