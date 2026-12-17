@@ -58,7 +58,8 @@ function Days({entries,now,target,canEdit,onEdit,onApprove,onQuery}:{entries:Ent
    {e.review_status==='approved'&&<span className="zck-chip is-ok">Approved</span>}
    {e.review_status==='queried'&&<span className="zck-chip is-q">Queried{e.review_note?`: ${e.review_note}`:''}</span>}
    {onApprove&&onQuery&&e.clock_out&&e.user_id!==me.user_id&&<span className="zck-rev">{e.review_status!=='approved'&&<button type="button" onClick={()=>onApprove(e)}>Approve</button>}<button type="button" onClick={()=>onQuery(e)}>Query</button></span>}
-   {canEdit&&<button type="button" className="zck-edit" aria-label="Correct this entry" onClick={()=>onEdit(e)}><Pencil size={13}/></button>}
+   {/* Correction button switched off for now. Put it back by removing this comment (the edit form and the server side are still in place).
+   {canEdit&&<button type="button" className="zck-edit" aria-label="Correct this entry" onClick={()=>onEdit(e)}><Pencil size={13}/></button>} */}
    {e.wrapup_skipped&&<p className="zck-wrap">Clocked out without a wrap-up.</p>}
    {(e.plan?.length??0)>0&&<p className="zck-wrap">Planned: {e.plan!.map(p=>{const w=(e.wrapup??[]).find(x=>x.task_id===p.task_id);return `${p.title}${w?` (${w.action==='done'?'done':w.action==='moved'?'moved':'not done'})`:''}`;}).join(' · ')}</p>}
    {(e.wrapup??[]).some(w=>w.action!=='done')&&<p className="zck-wrap">{(e.wrapup??[]).filter(w=>w.action!=='done').map(w=>w.action==='moved'?`Moved to ${w.date}: ${w.title}`:`Not done: ${w.title}${w.note?` (${w.note})`:''}`).join(' · ')}</p>}
