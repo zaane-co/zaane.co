@@ -8,7 +8,7 @@ import {addDays,clockTime,fmtHM,fmtTimer,isStale,sumByDay,dayKey,workedSeconds,t
 // Clock in. One shared state for the clock button, the Home card and the Time page, kept fresh from the server
 // (every minute, and whenever the app comes back to the front). The timer ticks on this device but is anchored to the server's clock.
 export type ClockData={open:Entry|null;week:Entry[];settings:ClockSettings;canSeeAll:boolean;canApprove?:boolean;admin:boolean};
-type Ctx={data:ClockData|null;busy:boolean;err:string;version:number;now:()=>number;call:(body:object)=>Promise<ClockData|null>;clockIn:(note?:string)=>Promise<void>;clockOut:(note?:string)=>Promise<void>;setBreak:(on:boolean)=>Promise<void>;refresh:()=>Promise<void>};
+type Ctx={data:ClockData|null;busy:boolean;err:string;version:number;now:()=>number;call:(body:object)=>Promise<ClockData|null>;clockIn:(note?:string)=>Promise<void>;clockOut:(note?:string)=>Promise<void>;setBreak:(on:boolean)=>Promise<void>;refresh:()=>Promise<void>;wrapUi:React.ReactNode};
 const C=createContext<Ctx|null>(null);
 export const useClock=()=>useContext(C);
 
@@ -40,13 +40,17 @@ export function ClockProvider({children}:{children:React.ReactNode}){
  const [wrap,setWrap]=useState<{tasks:DueTask[];note?:string}|null>(null);
  const finish=useCallback(async(note?:string,wrapup?:object[],skipped?:boolean)=>{setBusy(true);const loc=data?.settings.location_mode==='record'?await place():undefined;await call({action:'out',note,loc,wrapup,skipped});setBusy(false);},[call,data]);
  const run=useCallback(async(body:object)=>{setBusy(true);await call(body);setBusy(false);},[call]);
- const value=useMemo<Ctx>(()=>({data,busy,err,version,now:()=>Date.now()+offset.current,call,refresh,
+ const wrapUi=wrap?<WrapUp tasks={wrap.tasks} busy={busy} onClose={()=>setWrap(null)} onSkip={()=>{const n=wrap.note;setWrap(null);void finish(n,undefined,true);}} onDone={a=>{const n=wrap.note;setWrap(null);void finish(n,a);}}/>:null;
+ const value=useMemo<Ctx>(()=>({data,busy,err,version,now:()=>Date.now()+offset.current,call,refresh,wrapUi,
   clockIn:async note=>{setBusy(true);const loc=data?.settings.location_mode==='record'?await place():undefined;await call({action:'in',note,loc});setBusy(false);},
   // before clocking out, ask about today's unfinished tasks (it never blocks: they can skip)
   clockOut:async note=>{setBusy(true);const r=await clockApi<{tasks:DueTask[]}>({action:'wrapup_tasks'});setBusy(false);const tasks=r.ok?r.data.tasks??[]:[];if(!tasks.length){await finish(note);return;}setWrap({tasks,note});},
-  setBreak:on=>run({action:'break',on})}),[data,busy,err,version,call,refresh,run,finish]);
- return <C.Provider value={value}>{children}{wrap&&<WrapUp tasks={wrap.tasks} busy={busy} onClose={()=>setWrap(null)} onSkip={()=>{const n=wrap.note;setWrap(null);void finish(n,undefined,true);}} onDone={a=>{const n=wrap.note;setWrap(null);void finish(n,a);}}/>}</C.Provider>;
+  setBreak:on=>run({action:'break',on})}),[data,busy,err,version,call,refresh,run,finish,wrapUi]);
+ return <C.Provider value={value}>{children}</C.Provider>;
 }
+
+// The clock's pop-up (the wrap-up before clocking out). It has to sit inside the ZARN screen so it gets the app's colours.
+export function ClockModals(){return <>{useClock()?.wrapUi}</>;}
 
 // A clock that re-renders every second only while something is running.
 export function useTick(active:boolean){const [,set]=useState(0);useEffect(()=>{if(!active)return;const t=setInterval(()=>set(n=>n+1),1000);return()=>clearInterval(t);},[active]);}

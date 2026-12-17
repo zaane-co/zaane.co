@@ -28,7 +28,7 @@ import ConfirmProvider from './ConfirmProvider';
 import NoteWindow from './NoteWindow';
 import {usePushState} from '@/lib/zarn-push-client';
 import CallProvider from './CallProvider';
-import {ClockProvider,ClockRail} from './Clock';
+import {ClockModals,ClockProvider,ClockRail} from './Clock';
 import {ChannelRow,ShellCtx,useNav,type Dialog} from './nav';
 
 type Area='chat'|'business'|'finance'|'performance'|'clients'|'projects'|'drive'|'mail';
@@ -116,6 +116,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
  const closeProfile=()=>{if((history.state as {znProfile?:number}|null)?.znProfile)history.back();else setProfileId(null);};
  return <ConfirmProvider><CallProvider><ClockProvider><ShellCtx.Provider value={{open:setDialog,profile:openProfile}}>
  <div className={`zarn${light?' is-light':''}${isTab?' is-tab':' is-deep'}${routeArea==='drive'||routeArea==='mail'?' is-drive':''}${fileDrag&&hasDropTarget()?' is-file-drag':''}`} data-lenis-prevent>
+ <ClockModals/>
   <div className="zn-nav-wrap">
    <nav className="zn-rail" aria-label="Areas">
     <button type="button" className="zn-rail-logo" aria-label="Workspace menu" onClick={()=>setMenu(v=>!v)}><img src="/zarn%20logo2.png" alt="ZARN"/></button>
