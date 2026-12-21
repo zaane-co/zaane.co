@@ -42,6 +42,11 @@ const tabs=['/zarn/home','/zarn/todos','/zarn/drive','/zarn/projects','/zarn/cli
 export default function ZarnShell({children,workspace='ZARN'}:{children:React.ReactNode;workspace?:string}){
  const z=useZarn(),{me,channels}=z,pathname=usePathname(),{light}=useAdminTheme(),accent=useAccent();
  const [colorOpen,setColorOpen]=useState(false);
+ // On phones the bottom tab bar sits over the end of the page. While text is being selected it slides away,
+ // so dragging the selection handle down keeps scrolling instead of stopping on the bar.
+ useEffect(()=>{const root=document.documentElement;
+  const on=()=>{const sel=document.getSelection();root.classList.toggle('zn-selecting',!!sel&&!sel.isCollapsed&&sel.toString().length>0);};
+  document.addEventListener('selectionchange',on);return()=>{document.removeEventListener('selectionchange',on);root.classList.remove('zn-selecting');};},[]);
  const nav=useNav(),{staffAdmin,guest,canCreate,canBusiness,canAddClient,starred,rooms,dms,clients,archivedClients,badges}=nav;
  // Everyone on the team appears under Direct messages, even before you have talked; clicking starts the DM.
  const dmWith=new Set(dms.flatMap(c=>(c.dm_key??"").split(",")));
