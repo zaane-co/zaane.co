@@ -4,7 +4,8 @@ import {zarnMember} from '@/lib/zarn-server';
 import {deleteFile} from '@/lib/r2';
 import {emailBase} from '@/lib/site';
 import {settings} from '@/lib/content';
-import {billRepeats,contactSources,dealStages} from '@/lib/biz';
+import {billRepeats,contactSources,stageOf} from '@/lib/biz';
+import {stagesOf,logStage} from '@/lib/biz-crm-server';
 import {currencies,paymentMethods,invoiceTotals,money,fmtDate} from '@/lib/crm';
 import {bankColumns,pickAccount,type BankAccount} from '@/lib/bank';
 import {bookFor,loadBooks} from '@/lib/fin-server';
@@ -18,11 +19,12 @@ const contact={name:z.string().trim().min(1,'Enter a name.').max(160),email:z.un
  priority:z.enum(['','low','medium','high']).default(''),owner_id:id.nullable().optional(),referred_by:str(160)};
 const contactExtra={company_industry:str(120),company_size:str(40),follow_up_on:day.nullable().optional()};
 const company={name:z.string().trim().min(1,'Enter the company name.').max(200),website:str(300),industry:str(120),email:z.union([z.literal(''),z.email('Enter a valid email.').max(254)]).default(''),phone:str(40),address:str(500),note:str(5000)};
-const stageKey=z.enum(dealStages.map(s=>s.key) as [string,...string[]]);
+const stageKey=z.string().regex(/^[a-z0-9_]{1,40}$/,'Pick a stage.');
 const deal={title:z.string().trim().min(1,'Name the deal.').max(200),contact_id:id.nullable(),stage:stageKey,value:z.number().min(0).max(1e12).nullable(),currency:cur,close_on:day.nullable(),note:str(5000),
  services:z.array(z.string().trim().min(1).max(80)).max(30).default([]),scope:str(5000),contract_type:z.enum(['','retainer','project','consulting','licence','other']).default(''),
- billing:z.enum(['one_time','monthly','quarterly','yearly']).default('one_time'),start_on:day.nullable().default(null),end_on:day.nullable().default(null),ongoing:z.boolean().default(false),
- renew_on:day.nullable().default(null),contract_status:z.enum(['','active','paused','ended']).default('')};
+ billing:z.enum(['one_time','weekly','monthly','quarterly','yearly']).default('one_time'),start_on:day.nullable().default(null),end_on:day.nullable().default(null),ongoing:z.boolean().default(false),
+ renew_on:day.nullable().default(null),contract_status:z.enum(['','active','paused','ended']).default(''),
+ owner_id:id.nullable().optional(),follow_up_on:day.nullable().optional(),auto_invoice:z.boolean().optional(),next_invoice_on:day.nullable().optional()};
 const item=z.object({description:z.string().trim().min(1,'Every line needs a description.').max(500),qty:z.number().positive('Quantities must be above zero.').max(1e6),unit_price:z.number().min(0).max(1e12)});
 const invoice={contact_id:id,currency:z.enum(currencies),issue_date:day,due_date:day,items:z.array(item).max(100),tax_rate:z.number().min(0).max(100),discount:z.number().min(0).max(1e12),notes:z.string().trim().max(5000),bank_account_id:id.nullable()};
 const bill={title:z.string().trim().min(1,'Name the bill.').max(160),vendor:z.string().trim().max(160).default(''),amount:z.number().positive('Enter the amount.').max(1e12),currency:cur,category:z.string().trim().max(60).default(''),due_on:day.nullable(),repeat:z.enum(billRepeats),note:z.string().trim().max(2000).default('')};
@@ -42,7 +44,7 @@ const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('service_delete'),id}),
  z.object({action:z.literal('contact_detail'),id}),
  z.object({action:z.literal('contacts_bulk'),ids:z.array(id).min(1).max(1000),owner_id:id.nullable().optional(),priority:z.enum(['','low','medium','high']).optional(),add_tag:z.string().trim().min(1).max(40).optional(),customer:z.boolean().optional(),remove:z.boolean().optional()}),
- z.object({action:z.literal('activity_add'),contact_id:id,deal_id:id.nullable().default(null),for_user:id.optional(),kind:z.enum(['note','call','meeting','email']),body:z.string().trim().min(1,'Write something.').max(10000),happened_at:z.iso.datetime({offset:true}).optional(),follow_up_on:day.nullable().default(null)}),
+ z.object({action:z.literal('activity_add'),contact_id:id,deal_id:id.nullable().default(null),for_user:id.optional(),kind:z.enum(['note','call','meeting','email','whatsapp','text']),body:z.string().trim().min(1,'Write something.').max(10000),happened_at:z.iso.datetime({offset:true}).optional(),follow_up_on:day.nullable().default(null)}),
  z.object({action:z.literal('activity_delete'),id}),
  z.object({action:z.literal('deal_move'),id,stage:stageKey,position:z.number()}),
  z.object({action:z.literal('deal_delete'),id}),
@@ -157,27 +159,37 @@ export async function POST(request:Request){
    return Response.json({ok:true});
   }
   case 'deals':{
-   const [{data,error},{data:contacts},{data:companies},{data:services}]=await Promise.all([db.from('zarn_biz_deals').select('*').order('position'),db.from('zarn_biz_contacts').select('id,name,company,company_id,email').order('name'),db.from('zarn_biz_companies').select('id,name').order('name'),db.from('zarn_biz_services').select('id,name').order('name')]);
+   const [stages,{data:team},{data,error},{data:contacts},{data:companies},{data:services}]=await Promise.all([stagesOf(db),db.from('zarn_members').select('user_id,display_name').eq('account_type','member').is('deactivated_at',null).order('display_name'),db.from('zarn_biz_deals').select('*').order('position'),db.from('zarn_biz_contacts').select('id,name,company,company_id,email,phone,whatsapp').order('name'),db.from('zarn_biz_companies').select('id,name').order('name'),db.from('zarn_biz_services').select('id,name').order('name')]);
    if(error)return fail('Deals aren’t set up yet. The database update still needs to be applied.',503);
-   return Response.json({deals:data,contacts:contacts??[],companies:companies??[],services:services??[]});
+   return Response.json({deals:data,stages,team:team??[],contacts:contacts??[],companies:companies??[],services:services??[]});
   }
   case 'deal_save':{
    const {id:rowId,action:_action,...v}=b;void _action;
    const {data:c}=v.contact_id?await db.from('zarn_biz_contacts').select('company_id').eq('id',v.contact_id).maybeSingle():{data:null};
    // Winning a deal starts its contract; an ongoing contract has no end date.
-   const row={...v,end_on:v.ongoing?null:v.end_on,contract_status:v.stage==='won'&&!v.contract_status?'active':v.contract_status,company_id:c?.company_id??null,updated_at:now,...(v.stage==='won'?{won_at:now}:{})};
+   const stages=await stagesOf(db),won=stageOf(v.stage,stages).kind==='won';
+   const prev=rowId?(await db.from('zarn_biz_deals').select('stage,won_at').eq('id',rowId).maybeSingle()).data:null;
+   const moved=!prev||prev.stage!==v.stage;
+   const row={...v,end_on:v.ongoing?null:v.end_on,contract_status:won&&!v.contract_status?'active':v.contract_status,company_id:c?.company_id??null,updated_at:now,
+    ...(won&&!prev?.won_at?{won_at:now}:{}),...(moved?{stage_changed_at:now}:{}),...(v.follow_up_on!==undefined?{follow_up_alerted_on:null}:{}),
+    ...(v.owner_id===undefined&&!rowId?{owner_id:me.user_id}:{})};
    // Services typed on a deal join the services list.
    if(v.services.length){const {data:have}=await db.from('zarn_biz_services').select('name');const known=new Set((have??[]).map(x=>x.name.trim().toLowerCase()));
     const add=[...new Set(v.services.filter(n=>!known.has(n.toLowerCase())))];if(add.length)await db.from('zarn_biz_services').insert(add.map(n=>({name:n,created_by:me.user_id}))).then(()=>0,()=>0);}
    const res=rowId?await db.from('zarn_biz_deals').update(row).eq('id',rowId).select('id').single():await db.from('zarn_biz_deals').insert({...row,position:Date.now(),created_by:me.user_id}).select('id').single();
    if(res.error)return fail('Could not save the deal.');
-   if(v.stage==='won')await markCustomer(db,v.contact_id);
+   if(moved)await logStage(db,me.user_id,{id:res.data.id,contact_id:v.contact_id,title:v.title},prev?.stage??null,v.stage,stages);
+   if(won)await markCustomer(db,v.contact_id);
    return Response.json({ok:true,id:res.data.id});
   }
   case 'deal_move':{
-   const {data:d,error}=await db.from('zarn_biz_deals').update({stage:b.stage,position:b.position,updated_at:now,...(b.stage==='won'?{won_at:now}:{})}).eq('id',b.id).select('contact_id').single();
+   const stages=await stagesOf(db),won=stageOf(b.stage,stages).kind==='won';
+   const {data:prev}=await db.from('zarn_biz_deals').select('stage,won_at,contract_status').eq('id',b.id).maybeSingle();if(!prev)return fail('Deal not found.',404);
+   const moved=prev.stage!==b.stage;
+   const {data:d,error}=await db.from('zarn_biz_deals').update({stage:b.stage,position:b.position,updated_at:now,...(moved?{stage_changed_at:now}:{}),...(won&&!prev.won_at?{won_at:now}:{}),...(won&&!prev.contract_status?{contract_status:'active'}:{})}).eq('id',b.id).select('id,contact_id,title').single();
    if(error)return fail('Could not move the deal.');
-   if(b.stage==='won')await markCustomer(db,d.contact_id);
+   if(moved)await logStage(db,me.user_id,d,prev.stage,b.stage,stages);
+   if(won)await markCustomer(db,d.contact_id);
    return Response.json({ok:true});
   }
   case 'services':{
@@ -219,6 +231,10 @@ export async function POST(request:Request){
    const {data,error}=await db.from('zarn_biz_activities').insert({contact_id:b.contact_id,deal_id:b.deal_id,kind:b.kind,body:b.body,happened_at:b.happened_at??now,follow_up_on:b.follow_up_on,todo_id:todo,created_by:me.user_id}).select('id').single();
    if(error)return fail('Could not save that.');
    await db.from('zarn_biz_contacts').update({updated_at:now}).eq('id',b.contact_id);
+   // Any touch counts as activity on the deal (or on all their open deals), and a follow-up date becomes the deal's next follow-up.
+   const touch={last_activity_at:now,...(b.follow_up_on?{follow_up_on:b.follow_up_on,follow_up_alerted_on:null}:{})};
+   if(b.deal_id)await db.from('zarn_biz_deals').update(touch).eq('id',b.deal_id).then(()=>0,()=>0);
+   else{const stages=await stagesOf(db),open=stages.filter(x=>x.kind==='open').map(x=>x.key);await db.from('zarn_biz_deals').update(touch).eq('contact_id',b.contact_id).in('stage',open).then(()=>0,()=>0);}
    return Response.json({ok:true,id:data.id});
   }
   case 'contacts_bulk':{

@@ -4550,3 +4550,65 @@ input.zn-input[type=date]::-webkit-date-and-time-value,input.zn-input[type=time]
 .zn-label:has(>small)>small{font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .zn-label>small.zb-bill-note{grid-column:1/-1;white-space:normal;color:var(--z-muted)}
 .ztx-card>.zn-note{padding:16px 14px}
+
+/* Business CRM: follow-ups, outreach, pipeline stages, templates, proposals */
+.zb-ok{margin:12px 24px 0;padding:10px 12px;border-radius:9px;background:#16a34a;color:#fff;font-size:13px}
+.zb-who{height:36px;width:auto;min-width:150px}
+.zb-deal-flags{display:flex;flex-wrap:wrap;gap:5px}
+.zb-deal-flags span{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:700;background:var(--z-panel);color:var(--z-muted);border:1px solid var(--z-border)}
+.zb-deal-flags span.is-due{background:var(--z-accent,#2563eb);border-color:transparent;color:#fff}
+.zb-deal-flags span.is-stuck{background:#d97706;border-color:transparent;color:#fff}
+.zb-deal-owner{margin-left:auto}
+.zb-deal-acts{display:flex;gap:6px;margin-top:2px}
+.zb-deal-acts:empty{display:none}
+.zb-deal-acts button{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:7px;font-size:12px;font-weight:700;color:var(--z-muted);border:1px solid var(--z-border);background:var(--z-panel)}
+.zb-deal-acts button:hover{color:var(--z-fg);background:var(--z-hover)}
+.zb-chips,.zb-tpls{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.zb-chips button,.zb-tpls button{height:30px;padding:0 11px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--z-border);background:var(--z-panel-2);color:var(--z-muted)}
+.zb-chips button:hover,.zb-tpls button:hover{color:var(--z-fg)}
+.zb-chips button.is-on{background:var(--z-accent,#2563eb);border-color:transparent;color:#fff}
+.zb-chip-date{height:30px!important;width:auto!important;padding:0 8px!important;font-size:12px!important}
+.zb-check-label .zb-inline-check{margin-left:0;height:40px;font-size:13px}
+.zb-stages{display:flex;flex-direction:column;gap:8px;margin-bottom:4px}
+.zb-stage-row{display:grid;grid-template-columns:auto auto minmax(120px,1fr) 100px 170px auto;gap:8px;align-items:center}
+.zb-stage-ord{display:flex;flex-direction:column}
+.zb-stage-ord button{width:24px;height:18px;display:grid;place-items:center;color:var(--z-muted);border-radius:5px}
+.zb-stage-ord button:hover:not(:disabled){background:var(--z-hover);color:var(--z-fg)}
+.zb-stage-ord button:disabled{opacity:.3}
+.zb-stage-sw{display:grid;grid-template-columns:repeat(5,14px);gap:3px}
+.zb-stage-sw button{width:14px;height:14px;border-radius:50%;border:2px solid transparent}
+.zb-stage-sw button.is-on{border-color:var(--z-fg)}
+.zb-stage-stale{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--z-muted);white-space:nowrap}
+.zb-stage-stale .zn-input{width:62px;text-align:center}
+.zfu-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.zfu-row{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--z-border);font-size:13px}
+.zfu-row:last-child{border-bottom:0}
+.zfu-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.zfu-main b{font-weight:700}
+.zfu-main b a:hover{text-decoration:underline}
+.zfu-main small{font-size:12px;color:var(--z-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zfu-when{font-size:12px;font-weight:700;color:var(--z-muted);white-space:nowrap}
+.zfu-when.is-late{color:#dc2626}
+.zfu-acts{display:flex;gap:6px;flex-shrink:0}
+.zfu-acts .zn-btn{height:32px;padding:0 10px;font-size:12px}
+.zn-card h3 small{font-size:12px;font-weight:700;color:var(--z-faint)}
+.ztp-link{display:flex;gap:8px}
+.ztp-link .zn-input{flex:1;min-width:0}
+.ztp-ok{color:#16a34a}
+.ztp-body{min-height:160px}
+.zpr-row{display:flex;align-items:center;gap:12px;padding:10px 4px;width:100%;min-width:0;color:inherit}
+.zpr-row:hover{background:var(--z-hover)}
+.zpr-seen{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--z-muted);white-space:nowrap}
+.zpr-doc{min-height:60vh}
+.zpr-doc .zpr-prose{min-height:55vh}
+.zpr-side{position:sticky;top:16px}
+.zb-head h1 .zb-badge{font-size:11px;vertical-align:middle}
+@media (max-width:760px){
+ .zb-stage-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:6px}
+ .zb-stage-sw{grid-column:1/-1;grid-template-columns:repeat(10,18px)}
+ .zb-stage-sw button{width:18px;height:18px}
+ .zb-stage-ord{grid-row:2}
+ .zfu-row{flex-wrap:wrap}
+ .zfu-acts{width:100%}
+ .zpr-seen{display:none}
+}

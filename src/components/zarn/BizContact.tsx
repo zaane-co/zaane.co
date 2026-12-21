@@ -2,7 +2,7 @@
 import {Linkify} from './SmartLink';
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
-import {ArrowLeft,Building2,CalendarDays,FileText,Globe,Link2,Mail,MapPin,MessageSquare,Pencil,Phone,Plus,StickyNote,Tag,Trash2,Users,Video,BellRing,Trophy,UserPlus,Briefcase,Cake,Sparkles,UserRound} from 'lucide-react';
+import {ArrowLeft,Building2,CalendarDays,FileText,Globe,Link2,Mail,MapPin,MessageSquare,Pencil,Phone,Plus,StickyNote,Tag,Trash2,Users,Video,BellRing,Trophy,UserPlus,Briefcase,Cake,Sparkles,UserRound,MessageCircle,ArrowRight,FileSignature} from 'lucide-react';
 import {money} from '@/lib/crm';
 import {channels,decisionRoles,priorities,sumBy,stageOf,billingOf,statusOf,contractTypes,monthly,sourceName,activityKinds,type Activity,type Company,type Contact,type Deal} from '@/lib/biz';
 import {fmtDay,lagosToday} from '@/lib/zarn-care';
@@ -12,18 +12,19 @@ import {bizApi,sums} from './BizMoney';
 import {ContactDialog,BizReminder} from './BizCrm';
 import BizEmail from './BizEmail';
 import {DealDialog} from './BizDeals';
+import {OutreachDialog} from './BizOutreach';
 
 type Inv={id:string;number:string;status:string;total:number;amount_paid:number;currency:string;issue_date:string;due_date:string};
 type Data={contact:Contact;company:Company|null;deals:Deal[];activities:Activity[];invoices:Inv[];companies:Company[];services:{id:string;name:string}[]};
 const hue=(s:string)=>['#2563eb','#7c3aed','#0891b2','#d97706','#16a34a','#db2777','#4f46e5','#0d9488'][[...s].reduce((a,c)=>a+c.charCodeAt(0),0)%8];
-const kindIcon={note:<StickyNote size={14}/>,call:<Phone size={14}/>,meeting:<Video size={14}/>,email:<Mail size={14}/>};
+const kindIcon={note:<StickyNote size={14}/>,call:<Phone size={14}/>,meeting:<Video size={14}/>,email:<Mail size={14}/>,whatsapp:<MessageCircle size={14}/>,text:<MessageSquare size={14}/>,stage:<ArrowRight size={14}/>,proposal:<FileSignature size={14}/>,invoice:<FileText size={14}/>};
 const stamp=(t:string)=>new Date(t).toLocaleString('en-GB',{timeZone:'Africa/Lagos',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true});
 const localNow=()=>{const d=new Date(Date.now()+3600_000);return d.toISOString().slice(0,16);};
 
 // One person's page: who they are, the work and contracts we have with them, invoices, and everything that happened.
 export default function BizContact({id}:{id:string}){
  const confirm=useConfirm(),{people}=useZarn();
- const [mail,setMail]=useState(false),[remind,setRemind]=useState(false),[d,setD]=useState<Data|null>(null),[err,setErr]=useState(''),[edit,setEdit]=useState(false),[deal,setDeal]=useState<Deal|'new'|null>(null);
+ const [mail,setMail]=useState(false),[remind,setRemind]=useState(false),[d,setD]=useState<Data|null>(null),[err,setErr]=useState(''),[edit,setEdit]=useState(false),[deal,setDeal]=useState<Deal|'new'|null>(null),[reach,setReach]=useState(false);
  const load=useCallback(async()=>{try{setD(await bizApi<Data>({action:'contact_detail',id}));setErr('');}catch(e){setErr((e as Error).message);}},[id]);
  useEffect(()=>{void (async()=>{await load();})();},[load]);
  const c=d?.contact;
@@ -52,7 +53,7 @@ export default function BizContact({id}:{id:string}){
    <span className="zb-avatar zbc-av" style={{background:hue(c.name)}}>{(c.name.trim()[0]??'?').toUpperCase()}</span>
    <div><h1>{c.name}{c.customer?<span className="zb-badge" style={{background:c.archived_at?'#52525b':'#16a34a'}}>{c.archived_at?'Past customer':'Customer'}</span>:<span className="zb-badge" style={{background:'#2563eb'}}>Lead</span>}</h1>
     <p>{[c.job_title,c.company].filter(Boolean).join(' at ')||'No company yet'}</p></div></div>
-   <div className="zb-acts">{c.email&&<button type="button" className="zn-btn" onClick={()=>setMail(true)}><Mail size={15}/>Email</button>}<button type="button" className="zn-btn" onClick={()=>setRemind(true)}><BellRing size={15}/>Reminder</button>{c.phone&&<a className="zn-btn" href={`tel:${c.phone}`}><Phone size={15}/>Call</a>}
+   <div className="zb-acts"><button type="button" className="zn-btn" onClick={()=>setReach(true)}><MessageCircle size={15}/>{c.whatsapp||c.phone?'WhatsApp':'Log a touch'}</button>{c.email&&<button type="button" className="zn-btn" onClick={()=>setMail(true)}><Mail size={15}/>Email</button>}<button type="button" className="zn-btn" onClick={()=>setRemind(true)}><BellRing size={15}/>Reminder</button>{c.phone&&<a className="zn-btn" href={`tel:${c.phone}`}><Phone size={15}/>Call</a>}
     <Link className="zn-btn" href={`/zarn/business/contacts/${c.id}/edit`}><Pencil size={15}/>Edit</Link><button type="button" className="zn-btn is-primary" onClick={()=>setDeal('new')}><Plus size={15}/>New deal</button></div></header>
   {err&&<p className="zb-err" role="alert">{err}</p>}
   {stats&&<div className="zn-crm-stats">
@@ -120,6 +121,7 @@ export default function BizContact({id}:{id:string}){
     </section>
    </aside>
   </div>
+  {reach&&<OutreachDialog person={{id:c.id,name:c.name,company:c.company,phone:c.phone,whatsapp:c.whatsapp,email:c.email}} deal={d.deals.find(x=>x.stage!=='won'&&x.stage!=='lost')??null} onClose={()=>setReach(false)} onDone={()=>{setReach(false);void load();}}/>}
   {mail&&<BizEmail contactId={c.id} name={c.name} email={c.email} onClose={()=>setMail(false)} onSent={()=>void load()}/>}
   {remind&&<BizReminder contacts={[{id:c.id,name:c.name,owner_id:c.owner_id}]} onClose={()=>setRemind(false)} onDone={()=>{setRemind(false);void load();}}/>}
   {edit&&<ContactDialog contact={c} companies={d.companies} onClose={()=>setEdit(false)} onDone={()=>{setEdit(false);void load();}}/>}

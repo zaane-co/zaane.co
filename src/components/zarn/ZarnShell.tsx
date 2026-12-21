@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 import {deliverDrop,hasDropTarget,isFileDrag} from './drop';
 import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
-import {Clock,HardDrive,BookUser,StickyNote,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,BarChart3,Tags,PieChart,Gauge,Activity,CalendarDays,Palette,ListOrdered} from 'lucide-react';
+import {FileSignature,BellRing,Clock,HardDrive,BookUser,StickyNote,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,BarChart3,Tags,PieChart,Gauge,Activity,CalendarDays,Palette,ListOrdered} from 'lucide-react';
 import {ACCENTS,useAccent,writeAccent} from '@/lib/zarn-accent';
 import {useAdminTheme,writeTheme} from '@/lib/admin-theme';
 import {useZarn} from './ZarnProvider';
@@ -205,6 +205,9 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
        <div className="zn-nav-sub">{link('/zarn/business/customers/archived',<Archive size={14}/>,'Archived')}</div>
        {link('/zarn/business/companies',<Building2 size={15}/>,'Companies')}
        {link('/zarn/business/deals',<KanbanSquare size={15}/>,'Deals')}
+       {link('/zarn/business/followups',<BellRing size={15}/>,'Follow-ups')}
+       {link('/zarn/business/proposals',<FileSignature size={15}/>,'Proposals')}
+       {link('/zarn/business/templates',<MessageSquareText size={15}/>,'Templates')}
       </>)}
       <p className="zn-nav-note">Business runs on its own: its leads and customers are separate from Clients. Invoices and money are under Finance.</p>
      </>}
