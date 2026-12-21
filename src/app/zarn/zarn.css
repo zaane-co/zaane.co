@@ -4616,3 +4616,6 @@ input.zn-input[type=date]::-webkit-date-and-time-value,input.zn-input[type=time]
 /* Selecting text on a phone: the tab bar slides out of the way so the selection can run to the end of the page. */
 .zn-tabbar{transition:transform .18s}
 html.zn-selecting .zn-tabbar{transform:translateY(110%);pointer-events:none}
+/* A message opened from a notification flashes once so it is easy to spot. */
+.zn-msg.is-flash{animation:zn-flash 2.4s ease-out}
+@keyframes zn-flash{0%,30%{background:var(--z-hover);box-shadow:inset 3px 0 0 var(--z-accent,#2563eb)}100%{background:transparent;box-shadow:none}}

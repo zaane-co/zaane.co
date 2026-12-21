@@ -21,6 +21,11 @@ export default function ChannelView({id,embedded}:{id:string;embedded?:boolean})
  const channel=channels.find(c=>c.id===id);
  const [messages,setMessages]=useState<ZMessage[]>([]),[reactions,setReactions]=useState<ZReaction[]>([]);
  const [loading,setLoading]=useState(true),[more,setMore]=useState(false),[thread,setThread]=useState<ZMessage|null>(null);
+ // A notification can open the chat at one message (#m-<id>): scroll to it once it has loaded and flash it.
+ useEffect(()=>{if(loading)return;const h=window.location.hash;if(!/^#m-[0-9a-f-]{36}$/i.test(h))return;
+  const el=document.getElementById(h.slice(1));if(!el)return;
+  const t=window.setTimeout(()=>{el.scrollIntoView({block:'center'});el.classList.add('is-flash');window.setTimeout(()=>el.classList.remove('is-flash'),2400);history.replaceState(null,'',window.location.pathname+window.location.search);},150);
+  return()=>window.clearTimeout(t);},[loading,messages.length]);
  const [searching,setSearching]=useState(false),[details,setDetails]=useState(false),[typing,setTyping]=useState<Record<string,{at:number;thread:string|null}>>({});
  const list=useRef<HTMLDivElement>(null),stick=useRef(true),typingCh=useRef<ReturnType<typeof db.channel>|null>(null),lastTyping=useRef(0);
  const joined=!!membership[id];
