@@ -2,6 +2,7 @@
 import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState} from 'react';
 import {Check,Link2,Maximize2,Mic,MicOff,Minimize2,MonitorOff,MonitorUp,Phone,Pin,PinOff,PictureInPicture2,Search,Shrink,UserPlus,Users,Video,VideoOff,Volume2,X} from 'lucide-react';
 import {createPortal} from 'react-dom';
+import {useRouter} from 'next/navigation';
 import type {RealtimeChannel} from '@supabase/supabase-js';
 import {useZarn} from './ZarnProvider';
 import {Avatar} from './format';
@@ -11,6 +12,7 @@ import CallLobby,{type LobbyResult} from './CallLobby';
 // Voice and video calls for any number of people. The server only records who is in a call (zarn_calls, zarn_call_people);
 // people find each other through a Supabase realtime channel named after the call, and media goes straight between each pair.
 // In each pair the side with the smaller session id makes the offer, so two people never offer at once.
+// Calls in channels (not DMs) go to a meeting room on Cloudflare Realtime instead, so stand-ups can hold 20 people.
 type Phase='idle'|'incoming'|'room';
 type Room={id:string;channel:string;video:boolean;kind:string;caller:string};
 type Pres={user:string;video:boolean;screen:boolean;muted:boolean};
@@ -47,7 +49,11 @@ function PeerAudio({stream,sink}:{stream:MediaStream|null;sink:string}){
 }
 
 export default function CallProvider({children}:{children:React.ReactNode}){
- const {db,me,people,members,channels,title:chTitle}=useZarn();
+ const {db,me,people,members,channels,title:chTitle}=useZarn(),router=useRouter();
+ // Is this a team channel (calls go to a meeting room)? DMs and client channels keep direct calls.
+ const roomKinds=['public','private','project'];
+ const roomCall=async(channelId:string)=>{const c=channels.find(x=>x.id===channelId);if(c)return roomKinds.includes(c.kind);
+  const {data}=await db.from('zarn_channels').select('kind').eq('id',channelId).maybeSingle();return !!data&&roomKinds.includes(data.kind);};
  const [phase,setPhase]=useState<Phase>('idle'),[room,setRoom]=useState<Room|null>(null),[incoming,setIncoming]=useState<Room|null>(null),[lobby,setLobby]=useState<Lobby|null>(null);
  const [pres,setPres]=useState<Record<string,Pres>>({}),[streams,setStreams]=useState<Record<string,MediaStream>>({}),[ringees,setRingees]=useState<Ringee[]>([]);
  const [muted,setMuted]=useState(false),[camOn,setCamOn]=useState(false),[sharing,setSharing]=useState(false),[local,setLocal]=useState<MediaStream|null>(null);
@@ -168,6 +174,9 @@ export default function CallProvider({children}:{children:React.ReactNode}){
  const supported=()=>{if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==='undefined'){say('Calls aren’t supported on this browser.');return false;}return true;};
  const start=useCallback(async(channelId:string,opts?:{video?:boolean;userIds?:string[]})=>{
   if(phaseRef.current!=='idle'||!supported())return;
+  if(await roomCall(channelId)){joining.current=true;
+   try{const d=await api({action:'start',channel_id:channelId,video:!!opts?.video,user_ids:opts?.userIds});router.push(`/zarn/meet/${d.call_id}`);}
+   catch(e){say(e instanceof Error?e.message:'Could not start the call.');}finally{joining.current=false;}return;}
   joining.current=true;setLobby({mode:'start',channelId,video:!!opts?.video,userIds:opts?.userIds});
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
@@ -175,7 +184,9 @@ export default function CallProvider({children}:{children:React.ReactNode}){
   if(roomRef.current?.id===callId){setMini(false);return;}
   if(phaseRef.current==='room'){say('Leave your current call first.');return;}
   if(!supported())return;
-  joining.current=true;setLobby({mode:'join',callId});
+  void db.from('zarn_calls').select('channel_id').eq('id',callId).maybeSingle().then(async({data}:{data:{channel_id:string}|null})=>{
+   if(data&&await roomCall(data.channel_id)){router.push(`/zarn/meet/${callId}`);return;}
+   joining.current=true;setLobby({mode:'join',callId});});
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
  async function fromLobby(l:Lobby,pre:LobbyResult){
@@ -202,6 +213,7 @@ export default function CallProvider({children}:{children:React.ReactNode}){
  },[db,cleanup]);
  async function accept(){
   const r=incomingRef.current;if(!r)return;hush();joining.current=true;incomingRef.current=null;setIncoming(null);go('idle');
+  if(await roomCall(r.channel)){joining.current=false;router.push(`/zarn/meet/${r.id}`);return;}
   if(!supported()||!await media(r.video)){joining.current=false;void api({action:'decline',call_id:r.id}).catch(()=>{});return;}
   try{enter(await api({action:'join',call_id:r.id}));}catch(e){cleanup(e instanceof Error?e.message:'This call has ended.');}
   finally{joining.current=false;}

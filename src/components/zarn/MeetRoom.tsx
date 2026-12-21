@@ -42,12 +42,14 @@ export default function MeetRoom({id}:{id:string}){
  const pc=useRef<RTCPeerConnection|null>(null),session=useRef(''),chain=useRef<Promise<unknown>>(Promise.resolve());
  const mids=useRef(new Map<string,{sessionId:string;name:string}>()),pulled=useRef(new Set<string>()),trackOwner=useRef(new Map<string,string>());
  const screenTx=useRef<RTCRtpTransceiver|null>(null),screenName=useRef(''),flags=useRef({mic:true,cam:true,hand:false}),drop=useRef<string[]>([]);
- const localRef=useRef<MediaStream|null>(null);
+ const localRef=useRef<MediaStream|null>(null),isCall=useRef(false);
+ // A channel call held in this room: keep the call's own record (who's in, ringing, the line in the chat) in step.
+ const callApi=useCallback((action:string,keep=false)=>{if(!isCall.current)return;void fetch('/api/zarn/calls',{method:'POST',keepalive:keep,headers:{'Content-Type':'application/json'},body:JSON.stringify({action,call_id:id})}).catch(()=>{});},[id]);
  useEffect(()=>{localRef.current=local;},[local]);
  useEffect(()=>()=>{localRef.current?.getTracks().forEach(t=>t.stop());},[]);
  const run=useCallback(<T,>(fn:()=>Promise<T>)=>{const p=chain.current.then(fn,fn);chain.current=p.catch(()=>{});return p;},[]);
 
- useEffect(()=>{void api<{room:{title:string}}>({action:'room',id}).then(d=>setTitle(d.room.title)).catch(e=>{setErr((e as Error).message);setMissing(true);});},[id]);
+ useEffect(()=>{void api<{room:{title:string;call:boolean}}>({action:'room',id}).then(d=>{setTitle(d.room.title);isCall.current=d.room.call;}).catch(e=>{setErr((e as Error).message);setMissing(true);});},[id]);
  // Camera and mic preview in the lobby.
  useEffect(()=>{if(phase!=='lobby')return;let stream:MediaStream|null=null,on=true;
   void navigator.mediaDevices?.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:{width:{ideal:640},height:{ideal:360},frameRate:{ideal:20,max:24}}})
@@ -87,13 +89,13 @@ export default function MeetRoom({id}:{id:string}){
    await run(async()=>{const o=await c.createOffer();await c.setLocalDescription(o);
     for(const x of txs)if(x.tx.mid)tracks.push({mid:x.tx.mid,name:x.name,kind:x.kind});
     const r=await api<{sdp:string}>({action:'push',id,sdp:o.sdp,tracks});await c.setRemoteDescription({type:'answer',sdp:r.sdp});});
-   setPhase('in');
+   setPhase('in');callApi('join');
   }catch(e){setErr((e as Error).message);setPhase('lobby');pc.current?.close();pc.current=null;}
  }
 
  // Heartbeat: say we're here, read who else is, and pull anything new.
  useEffect(()=>{if(phase!=='in')return;let on=true;
-  const beat=async()=>{try{const d=drop.current;drop.current=[];
+  const beat=async()=>{callApi('beat');try{const d=drop.current;drop.current=[];
     const r=await api<{peers:Peer[]}>({action:'beat',id,...flags.current,...(d.length?{drop:d}:{})});if(!on)return;setPeers(r.peers);void pull(r.peers);
     const live=new Set(r.peers.map(p=>p.session_id));setRemotes(x=>Object.fromEntries(Object.entries(x).filter(([k])=>live.has(k))));}catch{}};
   void beat();const t=window.setInterval(()=>void beat(),BEAT_MS);
@@ -101,13 +103,13 @@ export default function MeetRoom({id}:{id:string}){
   const lv=window.setInterval(()=>{const c=pc.current;if(!c)return;void c.getStats().then(st=>{const now=new Set<string>();
    st.forEach((x:{type:string;kind?:string;trackIdentifier?:string;audioLevel?:number})=>{if(x.type!=='inbound-rtp'||x.kind!=='audio'||!x.trackIdentifier)return;const who=trackOwner.current.get(x.trackIdentifier);if(who&&(x.audioLevel??0)>0.04)now.add(who);});
    setSpeaking(s=>s.size===now.size&&[...now].every(x=>s.has(x))?s:now);}).catch(()=>{});},800);
-  return()=>{on=false;window.clearInterval(t);window.clearInterval(lv);};},[phase,id,pull]);
+  return()=>{on=false;window.clearInterval(t);window.clearInterval(lv);};},[phase,id,pull,callApi]);
  // Send changes to mic, camera and hand straight away instead of waiting for the next beat.
  useEffect(()=>{if(phase==='in')void api({action:'beat',id,mic,cam,hand}).catch(()=>{});},[mic,cam,hand,phase,id]);
 
- const leave=useCallback(()=>{void api({action:'leave',id}).catch(()=>{});pc.current?.close();pc.current=null;local?.getTracks().forEach(t=>t.stop());screenTx.current?.sender.track?.stop();setPhase('left');},[id,local]);
- useEffect(()=>{if(phase!=='in')return;const f=()=>{void fetch('/api/zarn/meet',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'leave',id})});};
-  window.addEventListener('pagehide',f);return()=>window.removeEventListener('pagehide',f);},[phase,id]);
+ const leave=useCallback(()=>{void api({action:'leave',id}).catch(()=>{});callApi('leave');pc.current?.close();pc.current=null;local?.getTracks().forEach(t=>t.stop());screenTx.current?.sender.track?.stop();setPhase('left');},[id,local,callApi]);
+ useEffect(()=>{if(phase!=='in')return;const f=()=>{void fetch('/api/zarn/meet',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'leave',id})});callApi('leave',true);};
+  window.addEventListener('pagehide',f);return()=>window.removeEventListener('pagehide',f);},[phase,id,callApi]);
  useEffect(()=>()=>{pc.current?.close();},[]);
 
  async function share(){

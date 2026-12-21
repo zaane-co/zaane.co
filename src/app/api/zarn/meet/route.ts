@@ -35,7 +35,7 @@ export async function POST(request:Request){
   }
   // A scheduled meeting's room shares its run's id and is made the first time someone opens it.
   const room=await roomOf(db,b.id);if(!room)return fail('This meeting doesn’t exist.',404);
-  if(b.action==='room')return Response.json({room:{id:room.id,title:room.title,ended:!!room.ended_at}});
+  if(b.action==='room'){const {data:call}=await db.from('zarn_calls').select('id').eq('id',room.id).maybeSingle();return Response.json({room:{id:room.id,title:room.title,ended:!!room.ended_at,call:!!call}});}
   const {data:mine}=await db.from('zarn_meet_peers').select('session_id,tracks').eq('room_id',room.id).eq('user_id',me.user_id).maybeSingle();
   if(b.action==='join'){
    const s=await sfu<{sessionId:string}>('/sessions/new','POST');
@@ -87,7 +87,16 @@ async function roomOf(db:ReturnType<typeof serviceClient>,rid:string){
  const {data:r}=await db.from('zarn_meet_rooms').select('id,title,ended_at').eq('id',rid).maybeSingle();
  if(r)return r;
  const {data:run}=await db.from('zarn_meeting_runs').select('id,cancelled_at,meeting:zarn_meetings(title,organizer_id)').eq('id',rid).maybeSingle();
- if(!run||run.cancelled_at)return null;
+ if(!run){
+  // A call started from a channel runs in a room with the call's id.
+  const {data:call}=await db.from('zarn_calls').select('id,caller_id,status,channel:zarn_channels(name,kind)').eq('id',rid).maybeSingle();
+  const ch=call?.channel as unknown as {name:string|null;kind:string}|null;
+  if(!call||!['ringing','active'].includes(call.status)||!ch||!['public','private','project'].includes(ch.kind))return null;
+  await db.from('zarn_meet_rooms').upsert({id:call.id,title:ch.name?`Call in #${ch.name}`:'Team call',created_by:call.caller_id},{onConflict:'id',ignoreDuplicates:true});
+  const {data:made}=await db.from('zarn_meet_rooms').select('id,title,ended_at').eq('id',rid).maybeSingle();
+  return made;
+ }
+ if(run.cancelled_at)return null;
  const m=run.meeting as unknown as {title:string;organizer_id:string}|null;
  await db.from('zarn_meet_rooms').upsert({id:run.id,title:m?.title??'Meeting',run_id:run.id,created_by:m?.organizer_id??null},{onConflict:'id',ignoreDuplicates:true});
  const {data:made}=await db.from('zarn_meet_rooms').select('id,title,ended_at').eq('id',rid).maybeSingle();
