@@ -168,7 +168,12 @@ export async function POST(request:Request){
  if(b.action==='wrapup_tasks')return Response.json(await wrapList(db,me.user_id));
  if(b.action==='plan_tasks'){
   const settings=await settingsOf(db),needed=settings.plan_mode==='required'&&!(await todayEntries(db,me.user_id)).some(e=>e.plan?.length);
-  return Response.json({needed,min:settings.plan_min,tasks:needed?await openTasks(db,me.user_id):[],today:dayKey(Date.now())});
+  if(!needed)return Response.json({needed,min:settings.plan_min,tasks:[],carried:[],today:dayKey(Date.now())});
+  // What the person moved on or did not finish at their last clock-out, before today, comes back to the top.
+  const tasks=await openTasks(db,me.user_id),open=new Set(tasks.map(t=>t.id));
+  const {data:last}=await db.from('zarn_time_entries').select('wrapup').eq('user_id',me.user_id).lt('clock_in',dayStartIso(dayKey(Date.now()))).not('wrapup','is',null).order('clock_in',{ascending:false}).limit(1).maybeSingle();
+  const carried=[...new Set(((last?.wrapup??[]) as {task_id:string;action:string}[]).filter(w=>w.action!=='done').map(w=>w.task_id))].filter(id=>open.has(id));
+  return Response.json({needed,min:settings.plan_min,tasks,carried,today:dayKey(Date.now())});
  }
  if(b.action==='review'){
   if(!(await access(db,me)).approve)return fail('Only admins and the roles chosen to approve time can do this.',403);

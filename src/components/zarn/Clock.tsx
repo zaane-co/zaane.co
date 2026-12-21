@@ -38,18 +38,18 @@ export function ClockProvider({children}:{children:React.ReactNode}){
  // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the clock state from the server after the page opens
  useEffect(()=>{void refresh();const t=setInterval(()=>{if(document.visibilityState==='visible')void refresh();},60000);const v=()=>{if(document.visibilityState==='visible')void refresh();};document.addEventListener('visibilitychange',v);return()=>{clearInterval(t);document.removeEventListener('visibilitychange',v);};},[refresh]);
  const [wrap,setWrap]=useState<{tasks:DueTask[];doneAlready:DueTask[];note?:string}|null>(null);
- const [plan,setPlan]=useState<{tasks:DueTask[];min:number;today:string;note?:string}|null>(null);
+ const [plan,setPlan]=useState<{tasks:DueTask[];carried?:string[];min:number;today:string;note?:string}|null>(null);
  const start=useCallback(async(note?:string,p?:{ids:string[];add:string[]})=>{setBusy(true);const loc=data?.settings.location_mode==='record'?await place():undefined;const d=await call({action:'in',note,loc,plan:p});setBusy(false);return !!d;},[call,data]);
  const finish=useCallback(async(note?:string,wrapup?:object[],skipped?:boolean)=>{setBusy(true);const loc=data?.settings.location_mode==='record'?await place():undefined;await call({action:'out',note,loc,wrapup,skipped});setBusy(false);},[call,data]);
  const run=useCallback(async(body:object)=>{setBusy(true);await call(body);setBusy(false);},[call]);
  const required=data?.settings.plan_mode==='required';
- const planUi=plan?<PlanDay tasks={plan.tasks} min={plan.min} today={plan.today} busy={busy} err={err} onClose={()=>setPlan(null)} onStart={async p=>{if(await start(plan.note,p))setPlan(null);}}/>:null;
+ const planUi=plan?<PlanDay tasks={plan.tasks} carried={plan.carried??[]} min={plan.min} today={plan.today} busy={busy} err={err} onClose={()=>setPlan(null)} onStart={async p=>{if(await start(plan.note,p))setPlan(null);}}/>:null;
  const wrapUi=planUi??(wrap?<WrapUp tasks={wrap.tasks} doneAlready={wrap.doneAlready} required={required} busy={busy} onClose={()=>setWrap(null)} onSkip={()=>{const n=wrap.note;setWrap(null);void finish(n,undefined,true);}} onDone={a=>{const n=wrap.note;setWrap(null);void finish(n,a);}}/>:null);
  const value=useMemo<Ctx>(()=>({data,busy,err,version,now:()=>Date.now()+offset.current,call,refresh,wrapUi,
   // the day's first clock-in asks for a plan when an admin has made it required
-  clockIn:async note=>{setBusy(true);const r=await clockApi<{needed:boolean;min:number;tasks:DueTask[];today:string}>({action:'plan_tasks'});setBusy(false);
+  clockIn:async note=>{setBusy(true);const r=await clockApi<{needed:boolean;min:number;tasks:DueTask[];carried?:string[];today:string}>({action:'plan_tasks'});setBusy(false);
    if(!r.ok||r.data.error){setErr(r.data.error??'Something went wrong. Try again.');return;}
-   if(r.data.needed){setErr('');setPlan({tasks:r.data.tasks,min:r.data.min,today:r.data.today,note});return;}
+   if(r.data.needed){setErr('');setPlan({tasks:r.data.tasks,carried:r.data.carried,min:r.data.min,today:r.data.today,note});return;}
    await start(note);},
   // before clocking out, ask about the planned tasks and anything due (with a required plan they can't skip)
   clockOut:async note=>{setBusy(true);const r=await clockApi<{tasks:DueTask[];doneAlready:DueTask[]}>({action:'wrapup_tasks'});setBusy(false);const tasks=r.ok?r.data.tasks??[]:[];if(!tasks.length){await finish(note);return;}setWrap({tasks,doneAlready:r.data.doneAlready??[],note});},
@@ -157,24 +157,25 @@ function WrapUp({tasks,doneAlready,required,busy,onClose,onSkip,onDone}:{tasks:D
 }
 
 // Shown at the day's first clock-in when a plan is required: tick tasks already on your list, or add new ones (they become your to-dos for today).
-function PlanDay({tasks,min,today,busy,err,onClose,onStart}:{tasks:DueTask[];min:number;today:string;busy:boolean;err:string;onClose:()=>void;onStart:(p:{ids:string[];add:string[]})=>void}){
- const [picked,setPicked]=useState<Set<string>>(()=>new Set(tasks.filter(t=>t.due_at&&t.due_at<=today).map(t=>t.id)));
+function PlanDay({tasks,carried,min,today,busy,err,onClose,onStart}:{tasks:DueTask[];carried:string[];min:number;today:string;busy:boolean;err:string;onClose:()=>void;onStart:(p:{ids:string[];add:string[]})=>void}){
+ const back=new Set(carried),moved=tasks.filter(t=>back.has(t.id)),rest=tasks.filter(t=>!back.has(t.id));
+ const [picked,setPicked]=useState<Set<string>>(()=>new Set([...carried,...tasks.filter(t=>t.due_at&&t.due_at<=today).map(t=>t.id)]));
  const [added,setAdded]=useState<string[]>([]),[draft,setDraft]=useState('');
  const count=picked.size+added.length,left=Math.max(0,min-count);
  const add=()=>{const t=draft.trim();if(t.length<2)return;setAdded(a=>[...a,t].slice(0,20));setDraft('');};
  const toggle=(id:string)=>setPicked(s=>{const n=new Set(s);if(n.has(id))n.delete(id);else n.add(id);return n;});
  return <Modal title="Plan your day" onClose={onClose}><div className="zn-modal-body">
   <p className="zck-muted">Pick what you will work on today before you clock in. When you clock out you will say which ones you finished.</p>
-  {tasks.length>0&&<><h4 className="zck-plan-h">Your open tasks</h4><ul className="zck-plan">{tasks.map(t=><li key={t.id}><label className="zck-opt">
+  {[{h:'Carried over from your last day',l:moved},{h:moved.length?'Your other open tasks':'Your open tasks',l:rest}].map(g=>g.l.length>0&&<div key={g.h}><h4 className="zck-plan-h">{g.h}</h4><ul className="zck-plan">{g.l.map(t=><li key={t.id}><label className="zck-opt">
    <input type="checkbox" checked={picked.has(t.id)} onChange={()=>toggle(t.id)}/>
    <span><b>{t.title}</b>{t.due_at&&<small className={t.due_at<today?'zck-overdue':''}>{t.due_at<today?'Overdue · ':''}Due {t.due_at}</small>}</span>
-  </label></li>)}</ul></>}
+  </label></li>)}</ul></div>)}
   <h4 className="zck-plan-h">Add a task for today</h4>
   <div className="zck-plan-add"><input className="zn-input" value={draft} maxLength={200} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();add();}}} placeholder="For example: Send the Acme invoice" aria-label="New task"/>
    <button type="button" className="zn-btn" onClick={add} disabled={draft.trim().length<2}><Plus size={15}/>Add</button></div>
   {added.length>0&&<ul className="zck-plan-new">{added.map((t,i)=><li key={i}><span>{t}</span><button type="button" className="zck-plan-x" aria-label={`Remove ${t}`} onClick={()=>setAdded(a=>a.filter((_,j)=>j!==i))}><X size={14}/></button></li>)}</ul>}
   {err&&<p className="zn-error" role="alert">{err}</p>}
-  <div className="zn-modal-foot"><span className="zck-muted">{left?`Pick ${left} more to clock in`:`${count} task${count===1?'':'s'} planned`}</span>
+  <div className="zn-modal-foot"><span className="zck-muted">{left?`Pick or add ${left} more to clock in (at least ${min} a day)`:`${count} task${count===1?'':'s'} planned`}</span>
    <button type="button" className="zn-btn is-primary" disabled={!!left||busy} onClick={()=>onStart({ids:[...picked],add:added})}><ClockIcon size={15}/>{busy?'Clocking in…':'Clock in'}</button></div>
  </div></Modal>;
 }
