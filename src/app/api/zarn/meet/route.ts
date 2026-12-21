@@ -1,0 +1,95 @@
+import {z} from 'zod';
+import {serviceClient} from '@/lib/supabase/server';
+import {zarnMember} from '@/lib/zarn-server';
+import {iceServers} from '@/lib/zarn-push';
+import {sfu,sfuReady,SfuError,type SfuAnswer} from '@/lib/zarn-sfu';
+// Meeting rooms on Cloudflare Realtime. Each person opens one SFU session, publishes their mic, camera and screen,
+// and pulls everyone else's tracks. This route only brokers SDP and keeps the list of who is in the room.
+export const runtime='nodejs';
+const id=z.uuid(),sdp=z.string().min(10).max(200000),name=z.string().regex(/^[a-z0-9-]{1,80}$/);
+const LIVE_MS=20_000;
+const fail=(error:string,status=400)=>Response.json({error},{status});
+const actions=z.discriminatedUnion('action',[
+ z.object({action:z.literal('room_new'),title:z.string().trim().min(1).max(200).default('Meeting')}),
+ z.object({action:z.literal('room'),id}),
+ z.object({action:z.literal('join'),id,mic:z.boolean(),cam:z.boolean()}),
+ z.object({action:z.literal('push'),id,sdp,tracks:z.array(z.object({mid:z.string().max(10),name,kind:z.enum(['audio','video','screen'])})).min(1).max(4)}),
+ z.object({action:z.literal('pull'),id,tracks:z.array(z.object({sessionId:z.string().max(100),name})).min(1).max(60)}),
+ z.object({action:z.literal('renegotiate'),id,sdp}),
+ z.object({action:z.literal('beat'),id,mic:z.boolean(),cam:z.boolean(),hand:z.boolean(),drop:z.array(name).max(4).optional()}),
+ z.object({action:z.literal('leave'),id}),
+]);
+type Track={name:string;kind:'audio'|'video'|'screen'};
+
+export async function POST(request:Request){
+ if(request.headers.get('origin')!==new URL(request.url).origin)return fail('Invalid origin',403);
+ const me=await zarnMember();if(!me)return fail('Sign in first.',401);
+ if(me.account_type==='guest')return fail('Meetings are for the team.',403);
+ if(!sfuReady())return fail('Meetings aren’t set up yet (Cloudflare Realtime keys are missing).',503);
+ const p=actions.safeParse(await request.json().catch(()=>null));if(!p.success)return fail(p.error.issues[0]?.message??'Invalid request');
+ const b=p.data,db=serviceClient(),now=new Date().toISOString();
+ try{
+  if(b.action==='room_new'){
+   const {data,error}=await db.from('zarn_meet_rooms').insert({title:b.title,created_by:me.user_id}).select('id').single();
+   return error?fail('Could not start the meeting.',500):Response.json({id:data.id});
+  }
+  // A scheduled meeting's room shares its run's id and is made the first time someone opens it.
+  const room=await roomOf(db,b.id);if(!room)return fail('This meeting doesn’t exist.',404);
+  if(b.action==='room')return Response.json({room:{id:room.id,title:room.title,ended:!!room.ended_at}});
+  const {data:mine}=await db.from('zarn_meet_peers').select('session_id,tracks').eq('room_id',room.id).eq('user_id',me.user_id).maybeSingle();
+  if(b.action==='join'){
+   const s=await sfu<{sessionId:string}>('/sessions/new','POST');
+   await db.from('zarn_meet_peers').upsert({room_id:room.id,user_id:me.user_id,session_id:s.sessionId,tracks:[],mic:b.mic,cam:b.cam,hand:false,joined_at:now,seen_at:now,left_at:null},{onConflict:'room_id,user_id'});
+   if(room.ended_at)await db.from('zarn_meet_rooms').update({ended_at:null}).eq('id',room.id);
+   const turn=await iceServers().catch(()=>[]);
+   return Response.json({sessionId:s.sessionId,iceServers:[{urls:'stun:stun.cloudflare.com:3478'},...turn.filter(x=>JSON.stringify(x.urls).includes('turn'))],room:{id:room.id,title:room.title}});
+  }
+  if(!mine)return fail('Join the meeting first.',409);
+  const sid=mine.session_id as string;
+  if(b.action==='push'){
+   const r=await sfu<SfuAnswer>(`/sessions/${sid}/tracks/new`,'POST',{sessionDescription:{type:'offer',sdp:b.sdp},tracks:b.tracks.map(t=>({location:'local',mid:t.mid,trackName:t.name}))});
+   const had=(mine.tracks??[]) as Track[],add=b.tracks.map(t=>({name:t.name,kind:t.kind}));
+   await db.from('zarn_meet_peers').update({tracks:[...had.filter(h=>!add.some(a=>a.name===h.name)),...add],seen_at:now}).eq('room_id',room.id).eq('user_id',me.user_id);
+   return Response.json({sdp:r.sessionDescription?.sdp??null,type:r.sessionDescription?.type??null});
+  }
+  if(b.action==='pull'){
+   // Only tracks published by people in this room can be pulled.
+   const {data:peers}=await db.from('zarn_meet_peers').select('session_id,tracks').eq('room_id',room.id).is('left_at',null);
+   const ok=new Set((peers??[]).flatMap(x=>((x.tracks??[]) as Track[]).map(t=>`${x.session_id}:${t.name}`)));
+   const want=b.tracks.filter(t=>ok.has(`${t.sessionId}:${t.name}`)&&t.sessionId!==sid);
+   if(!want.length)return Response.json({tracks:[],sdp:null});
+   const r=await sfu<SfuAnswer>(`/sessions/${sid}/tracks/new`,'POST',{tracks:want.map(t=>({location:'remote',sessionId:t.sessionId,trackName:t.name}))});
+   return Response.json({tracks:(r.tracks??[]).map(t=>({mid:t.mid??null,name:t.trackName,sessionId:t.sessionId,error:t.errorCode??null})),sdp:r.requiresImmediateRenegotiation?r.sessionDescription?.sdp??null:null});
+  }
+  if(b.action==='renegotiate'){
+   await sfu(`/sessions/${sid}/renegotiate`,'PUT',{sessionDescription:{type:'answer',sdp:b.sdp}});
+   return Response.json({ok:true});
+  }
+  if(b.action==='beat'){
+   const tracks=b.drop?.length?((mine.tracks??[]) as Track[]).filter(t=>!b.drop!.includes(t.name)):undefined;
+   await db.from('zarn_meet_peers').update({mic:b.mic,cam:b.cam,hand:b.hand,seen_at:now,left_at:null,...(tracks?{tracks}:{})}).eq('room_id',room.id).eq('user_id',me.user_id);
+   const {data:peers}=await db.from('zarn_meet_peers').select('user_id,session_id,tracks,mic,cam,hand,joined_at').eq('room_id',room.id).is('left_at',null).gte('seen_at',new Date(Date.now()-LIVE_MS).toISOString()).order('joined_at');
+   const ids=(peers??[]).map(x=>x.user_id);
+   const {data:people}=ids.length?await db.from('zarn_members').select('user_id,display_name,avatar_url').in('user_id',ids):{data:[]};
+   const nm=new Map((people??[]).map(x=>[x.user_id,x]));
+   return Response.json({peers:(peers??[]).map(x=>({...x,name:nm.get(x.user_id)?.display_name??'Someone',avatar:nm.get(x.user_id)?.avatar_url??null}))});
+  }
+  if(b.action==='leave'){
+   await db.from('zarn_meet_peers').update({left_at:now}).eq('room_id',room.id).eq('user_id',me.user_id);
+   const {count}=await db.from('zarn_meet_peers').select('user_id',{count:'exact',head:true}).eq('room_id',room.id).is('left_at',null).gte('seen_at',new Date(Date.now()-LIVE_MS).toISOString());
+   if(!count)await db.from('zarn_meet_rooms').update({ended_at:now}).eq('id',room.id);
+   return Response.json({ok:true});
+  }
+ }catch(e){return fail(e instanceof SfuError?e.message:'The meeting service didn’t respond. Try again.',502);}
+ return fail('Invalid request');
+}
+async function roomOf(db:ReturnType<typeof serviceClient>,rid:string){
+ const {data:r}=await db.from('zarn_meet_rooms').select('id,title,ended_at').eq('id',rid).maybeSingle();
+ if(r)return r;
+ const {data:run}=await db.from('zarn_meeting_runs').select('id,cancelled_at,meeting:zarn_meetings(title,organizer_id)').eq('id',rid).maybeSingle();
+ if(!run||run.cancelled_at)return null;
+ const m=run.meeting as unknown as {title:string;organizer_id:string}|null;
+ await db.from('zarn_meet_rooms').upsert({id:run.id,title:m?.title??'Meeting',run_id:run.id,created_by:m?.organizer_id??null},{onConflict:'id',ignoreDuplicates:true});
+ const {data:made}=await db.from('zarn_meet_rooms').select('id,title,ended_at').eq('id',rid).maybeSingle();
+ return made;
+}

@@ -1,6 +1,7 @@
 'use client';
 import {useCallback,useEffect,useMemo,useState} from 'react';
-import {useSearchParams} from 'next/navigation';
+import {useRouter,useSearchParams} from 'next/navigation';
+import Link from 'next/link';
 import {CalendarDays,Plus,Video,Repeat,RotateCw,Search,Check} from 'lucide-react';
 import {useZarn} from './ZarnProvider';
 import {Avatar} from './format';
@@ -23,9 +24,11 @@ export default function Meetings(){
  const [creating,setCreating]=useState(false),[showPast,setShowPast]=useState(false);
  const load=useCallback(async()=>{try{setData(await api({action:'list'}));}catch(e){setErr((e as Error).message);setData({meetings:[],items:[]});}},[]);
  useEffect(()=>{void (async()=>{await load();})();},[load]);
- // Find out straight away if Zoho still needs permission, instead of failing when a meeting is saved.
- const [zoho,setZoho]=useState<{code:string;msg:string}|null>(null);
- useEffect(()=>{void api({action:'check'}).then(()=>setZoho(null)).catch((e:Error&{code?:string})=>setZoho({code:e.code??'zoho',msg:e.message}));},[]);
+ // Meet now: a room straight away, its link ready to share.
+ const router=useRouter(),[starting,setStarting]=useState(false);
+ async function startNow(){setStarting(true);setErr('');
+  try{const r=await fetch('/api/zarn/meet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'room_new',title:`${me.display_name.split(' ')[0]}’s meeting`})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Could not start the meeting.');router.push(`/zarn/meet/${d.id}`);}
+  catch(e){setErr((e as Error).message);setStarting(false);}}
  const byId=useMemo(()=>new Map((data?.meetings??[]).map(m=>[m.id,m])),[data]);
  const [now,setNow]=useState(()=>Date.now());
  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),60_000);return()=>clearInterval(t);},[]);
@@ -51,21 +54,20 @@ export default function Meetings(){
    </div>
    <div className="zmt-people">{m.people.slice(0,5).map(u=><Avatar key={u} m={people[u]} size={24}/>)}{m.people.length>5&&<em>+{m.people.length-5}</em>}</div>
    <div className="zmt-acts">
-    {!i.cancelled&&!old&&(i.join?<a className={`zn-btn${live?' is-primary':''}`} href={host&&i.start?i.start:i.join} target="_blank" rel="noopener"><Video size={15}/>{host?'Start':'Join'}</a>
-     :i.error&&host?<button type="button" className="zn-btn" onClick={()=>void retry(i)}><RotateCw size={15}/>Try again</button>:<span className="zmt-note">Link comes 2 days before</span>)}
+    {!i.cancelled&&!old&&(i.join?(i.join.includes('/zarn/meet/')&&i.run_id?<Link className={`zn-btn${live?' is-primary':''}`} href={`/zarn/meet/${i.run_id}`}><Video size={15}/>Join</Link>
+     :<a className={`zn-btn${live?' is-primary':''}`} href={host&&i.start?i.start:i.join} target="_blank" rel="noopener"><Video size={15}/>{host?'Start':'Join'}</a>)
+     :i.error&&host?<button type="button" className="zn-btn" onClick={()=>void retry(i)}><RotateCw size={15}/>Try again</button>:<span className="zmt-note">Room opens 2 days before</span>)}
     {!i.cancelled&&!old&&(host||me.zarnAdmin)&&<details className="zmt-more"><summary className="zn-btn">Cancel</summary>
      <div><button type="button" onClick={()=>void cancel(i,false)}>Cancel this one</button>{m.repeat!=='none'&&<button type="button" onClick={()=>void cancel(i,true)}>Cancel all</button>}</div></details>}
    </div>
   </li>;};
 
  return <div className="zn-page"><div className="zn-scroll" data-lenis-prevent>
-  <header className="zn-page-head"><div><h1><CalendarDays size={20}/>Meetings</h1><p>Zoho Meeting links, sent to everyone invited by DM and email. Times are Lagos time.</p></div>
-   <button type="button" className="zn-btn is-primary" onClick={()=>{setErr('');setCreating(true);}}><Plus size={15}/>New meeting</button></header>
-  {zoho&&<div className="zmt-zoho"><div><b>{zoho.code==='connect'?'Connect Zoho to set up meetings':zoho.code==='scope'?'Reconnect Zoho to set up meetings':'Zoho Meeting isn’t working yet'}</b>
-   <p>{zoho.code==='connect'?'Meetings are created in your Zoho account. Connect it once from Mail.':zoho.code==='scope'?'Your Zoho connection was made before meetings existed, so Zoho needs your permission once more. It takes a few seconds.':zoho.msg}</p></div>
-   {zoho.code!=='zoho'&&<a className="zn-btn is-primary" href={zoho.code==='connect'?'/zarn/mail':'/api/zarn/zoho/connect?back=meetings'}>{zoho.code==='connect'?'Connect Zoho':'Reconnect Zoho'}</a>}</div>}
+  <header className="zn-page-head"><div><h1><CalendarDays size={20}/>Meetings</h1><p>Video meetings inside ZARN for up to 20 people. Everyone invited gets the link by DM, push and email. Times are Lagos time.</p></div>
+   <div className="zb-acts"><button type="button" className="zn-btn" disabled={starting} onClick={()=>void startNow()}><Video size={15}/>{starting?'Starting…':'Meet now'}</button>
+   <button type="button" className="zn-btn is-primary" onClick={()=>{setErr('');setCreating(true);}}><Plus size={15}/>New meeting</button></div></header>
   {err&&<div className="zb-err zmt-errbar" role="alert">{err}{(code==='scope'||code==='connect')&&<a className="zn-btn" href={code==='scope'?'/api/zarn/zoho/connect?back=meetings':'/zarn/mail'}>{code==='scope'?'Reconnect Zoho':'Connect Zoho'}</a>}</div>}
-  {data===null?<p className="zn-note zmt-pad">Loading…</p>:!upcoming.length&&!past.length?<div className="zn-empty-state"><h2>No meetings yet</h2><p>Set one up and everyone you invite gets the Zoho Meeting link in their DMs and email.</p>
+  {data===null?<p className="zn-note zmt-pad">Loading…</p>:!upcoming.length&&!past.length?<div className="zn-empty-state"><h2>No meetings yet</h2><p>Set one up and everyone you invite gets the link in their DMs, a push and email. Or press Meet now to start one straight away.</p>
    <button type="button" className="zn-btn is-primary" onClick={()=>setCreating(true)}><Plus size={15}/>New meeting</button></div>:<>
    {upcoming.length?groups(upcoming).map(([d,list])=><section key={d} className="zmt-day"><h3>{d===day(new Date(now).toISOString())?`Today · ${d}`:d}</h3><ul>{list.map(i=>row(i))}</ul></section>)
     :<p className="zn-note zmt-pad">Nothing coming up.</p>}
@@ -106,7 +108,7 @@ function NewMeeting({onClose,onDone}:{onClose:()=>void;onDone:(e?:Error&{code?:s
     <button type="button" className="zn-link zb-linkbtn" onClick={()=>setPick(pick.length===team.length?[]:team.map(p=>p.user_id))}>{pick.length===team.length?'Clear':'Everyone'}</button></div>
    <div className="zmt-people-list">{shown.map(p=>{const on=pick.includes(p.user_id);return <button type="button" key={p.user_id} className={on?'is-on':''} aria-pressed={on} onClick={()=>setPick(on?pick.filter(x=>x!==p.user_id):[...pick,p.user_id])}>
     <Avatar m={p} size={26}/><span><b>{p.display_name}</b><small>{p.title||'Team member'}</small></span><i>{on&&<Check size={14}/>}</i></button>;})}</div></div>
-  <p className="zn-note">Each person gets the Zoho Meeting link in a DM from you and by email from your Zoho mailbox.{v.repeat!=='none'?' Repeating meetings get a fresh link two days before each one.':''}</p>
+  <p className="zn-note">Each person gets the meeting link in a DM from you and a push, plus an email if your Zoho mailbox is connected.{v.repeat!=='none'?' Repeating meetings open a fresh room two days before each one.':''}</p>
   {err&&<p className="zb-err" role="alert">{err}</p>}
   <div className="zn-modal-foot"><button type="button" className="zn-btn" onClick={onClose}>Cancel</button><button type="submit" className="zn-btn is-primary" disabled={busy}>{busy?'Setting up…':'Set up meeting'}</button></div>
  </form></Modal>;

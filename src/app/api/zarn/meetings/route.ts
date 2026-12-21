@@ -13,6 +13,7 @@ const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('cancel'),meeting_id:id,starts_at:z.iso.datetime({offset:true}).optional()}),
  z.object({action:z.literal('retry'),run_id:id}),
  z.object({action:z.literal('check')}),
+ z.object({action:z.literal('soon')}),
 ]);
 
 export async function POST(request:Request){
@@ -24,6 +25,17 @@ export async function POST(request:Request){
  try{
   // Can this person create Zoho meetings? Checked when the page opens, so a missing permission shows up front.
   if(b.action==='check'){await checkOrganizer(me.user_id);return Response.json({ok:true});}
+  // Meetings this person is in that start within five minutes or began less than half their length ago: the app shows a Join banner.
+  if(b.action==='soon'){
+   const {data:mine}=await svc.from('zarn_meeting_people').select('meeting_id').eq('user_id',me.user_id);
+   const ids=(mine??[]).map(x=>x.meeting_id);if(!ids.length)return Response.json({soon:[]});
+   const {data:runs}=await svc.from('zarn_meeting_runs').select('id,starts_at,join_link,meeting:zarn_meetings(title,duration_min,cancelled_at)').in('meeting_id',ids).is('cancelled_at',null)
+    .gte('starts_at',new Date(Date.now()-90*60_000).toISOString()).lte('starts_at',new Date(Date.now()+5*60_000).toISOString());
+   const soon=(runs??[]).flatMap(r=>{const m=r.meeting as unknown as {title:string;duration_min:number;cancelled_at:string|null}|null;
+    if(!m||m.cancelled_at||Date.now()>Date.parse(r.starts_at)+m.duration_min*60_000/2)return [];
+    return [{id:r.id,title:m.title,at:r.starts_at,href:String(r.join_link??'').includes('/zarn/meet/')?`/zarn/meet/${r.id}`:r.join_link}];});
+   return Response.json({soon});
+  }
   if(b.action==='list'){
    const {data:mine}=await svc.from('zarn_meeting_people').select('meeting_id').eq('user_id',me.user_id);
    const ids=[...new Set((mine??[]).map(x=>x.meeting_id))];

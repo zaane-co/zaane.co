@@ -1,0 +1,161 @@
+'use client';
+import {useCallback,useEffect,useRef,useState} from 'react';
+import Link from 'next/link';
+import {Hand,Link2,Mic,MicOff,MonitorUp,MonitorX,PhoneOff,Users,Video,VideoOff,Loader2,CalendarDays} from 'lucide-react';
+import {useZarn} from './ZarnProvider';
+
+// A team meeting room on Cloudflare Realtime. One connection to the SFU per person: we publish our mic, camera and
+// (when sharing) screen, and pull everyone else's tracks. Video is pulled for up to MAX_VIDEO people so phones keep up;
+// everyone's audio is always pulled.
+const MAX_VIDEO=12,BEAT_MS=2500;
+type Track={name:string;kind:'audio'|'video'|'screen'};
+type Peer={user_id:string;session_id:string;tracks:Track[];mic:boolean;cam:boolean;hand:boolean;name:string;avatar:string|null};
+type Remote={audio?:MediaStream;video?:MediaStream;screen?:MediaStream};
+async function api<T>(body:Record<string,unknown>):Promise<T>{
+ const r=await fetch('/api/zarn/meet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:body.action==='leave'});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Something went wrong.');return j as T;
+}
+const initials=(n:string)=>n.trim().split(/\s+/).slice(0,2).map(w=>w[0]?.toUpperCase()??'').join('')||'?';
+
+function Tile({peer,stream,kind,speaking,self,mirror}:{peer:{name:string;avatar:string|null;mic:boolean;hand:boolean;cam:boolean};stream:MediaStream|null;kind:'cam'|'screen';speaking?:boolean;self?:boolean;mirror?:boolean}){
+ const v=useRef<HTMLVideoElement>(null);
+ useEffect(()=>{if(v.current&&v.current.srcObject!==stream)v.current.srcObject=stream;},[stream]);
+ const show=!!stream&&(kind==='screen'||peer.cam);
+ return <div className={`zmr-tile${speaking?' is-speaking':''}${kind==='screen'?' is-screen':''}`}>
+  {show?<video ref={v} autoPlay playsInline muted className={mirror?'is-mirror':''}/>:<span className="zmr-av">{peer.avatar?/* eslint-disable-next-line @next/next/no-img-element */<img src={peer.avatar} alt=""/>:initials(peer.name)}</span>}
+  <span className="zmr-name">{!peer.mic&&kind==='cam'&&<MicOff size={13}/>}{kind==='screen'?`${peer.name}’s screen`:self?`${peer.name} (you)`:peer.name}</span>
+  {peer.hand&&kind==='cam'&&<span className="zmr-hand"><Hand size={16}/></span>}
+ </div>;
+}
+function RemoteAudio({stream}:{stream:MediaStream}){
+ const a=useRef<HTMLAudioElement>(null);
+ useEffect(()=>{if(a.current){a.current.srcObject=stream;void a.current.play().catch(()=>{});}},[stream]);
+ return <audio ref={a} autoPlay/>;
+}
+
+export default function MeetRoom({id}:{id:string}){
+ const {me}=useZarn();
+ const [phase,setPhase]=useState<'lobby'|'joining'|'in'|'left'>('lobby'),[title,setTitle]=useState(''),[err,setErr]=useState(''),[missing,setMissing]=useState(false);
+ const [mic,setMic]=useState(true),[cam,setCam]=useState(true),[hand,setHand]=useState(false),[sharing,setSharing]=useState(false),[people,setPeople]=useState(false),[copied,setCopied]=useState(false);
+ const [mySid,setMySid]=useState('');
+ const [peers,setPeers]=useState<Peer[]>([]),[remotes,setRemotes]=useState<Record<string,Remote>>({}),[speaking,setSpeaking]=useState<Set<string>>(new Set()),[local,setLocal]=useState<MediaStream|null>(null);
+ const pc=useRef<RTCPeerConnection|null>(null),session=useRef(''),chain=useRef<Promise<unknown>>(Promise.resolve());
+ const mids=useRef(new Map<string,{sessionId:string;name:string}>()),pulled=useRef(new Set<string>()),trackOwner=useRef(new Map<string,string>());
+ const screenTx=useRef<RTCRtpTransceiver|null>(null),screenName=useRef(''),flags=useRef({mic:true,cam:true,hand:false}),drop=useRef<string[]>([]);
+ const localRef=useRef<MediaStream|null>(null);
+ useEffect(()=>{localRef.current=local;},[local]);
+ useEffect(()=>()=>{localRef.current?.getTracks().forEach(t=>t.stop());},[]);
+ const run=useCallback(<T,>(fn:()=>Promise<T>)=>{const p=chain.current.then(fn,fn);chain.current=p.catch(()=>{});return p;},[]);
+
+ useEffect(()=>{void api<{room:{title:string}}>({action:'room',id}).then(d=>setTitle(d.room.title)).catch(e=>{setErr((e as Error).message);setMissing(true);});},[id]);
+ // Camera and mic preview in the lobby.
+ useEffect(()=>{if(phase!=='lobby')return;let stream:MediaStream|null=null,on=true;
+  void navigator.mediaDevices?.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:{width:{ideal:640},height:{ideal:360},frameRate:{ideal:20,max:24}}})
+   .catch(()=>navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{setCam(false);return s;})).then(s=>{if(!on){s.getTracks().forEach(t=>t.stop());return;}stream=s;setLocal(s);})
+   .catch(()=>setErr('Allow the microphone (and camera) in your browser to join.'));
+  return()=>{on=false;void stream;};},[phase]);
+ useEffect(()=>{if(!local)return;local.getAudioTracks().forEach(t=>{t.enabled=mic;});local.getVideoTracks().forEach(t=>{t.enabled=cam;});flags.current={mic,cam,hand};},[local,mic,cam,hand]);
+
+ const pull=useCallback((list:Peer[])=>run(async()=>{
+  const c=pc.current;if(!c)return;
+  let video=0;const want:{sessionId:string;name:string}[]=[];
+  for(const p of list){if(p.session_id===session.current)continue;
+   for(const t of p.tracks){const key=`${p.session_id}:${t.name}`;if(pulled.current.has(key))continue;
+    if(t.kind==='video'&&video>=MAX_VIDEO)continue;want.push({sessionId:p.session_id,name:t.name});}
+   if(p.tracks.some(t=>t.kind==='video'))video++;}
+  if(!want.length)return;
+  const r=await api<{tracks:{mid:string|null;name:string;sessionId:string;error:string|null}[];sdp:string|null}>({action:'pull',id,tracks:want});
+  for(const t of r.tracks)if(t.mid&&!t.error){mids.current.set(t.mid,{sessionId:t.sessionId,name:t.name});pulled.current.add(`${t.sessionId}:${t.name}`);}
+  if(r.sdp){await c.setRemoteDescription({type:'offer',sdp:r.sdp});const a=await c.createAnswer();await c.setLocalDescription(a);await api({action:'renegotiate',id,sdp:a.sdp});}
+ }),[id,run]);
+
+ async function join(){
+  if(!local){setErr('Allow the microphone to join.');return;}
+  setErr('');setPhase('joining');
+  try{
+   const j=await api<{sessionId:string;iceServers:RTCIceServer[];room:{title:string}}>({action:'join',id,mic,cam});
+   session.current=j.sessionId;setMySid(j.sessionId);setTitle(j.room.title);
+   const c=new RTCPeerConnection({iceServers:j.iceServers,bundlePolicy:'max-bundle'});pc.current=c;
+   c.ontrack=e=>{const m=e.transceiver.mid;const who=m?mids.current.get(m):undefined;if(!who)return;
+    const kind=e.track.kind==='audio'?'audio':who.name.endsWith('-screen')||who.name.includes('-screen-')?'screen':'video';
+    trackOwner.current.set(e.track.id,who.sessionId);
+    const st=new MediaStream([e.track]);setRemotes(r=>({...r,[who.sessionId]:{...r[who.sessionId],[kind]:st}}));};
+   const tracks:{mid:string;name:string;kind:'audio'|'video'}[]=[],txs:{tx:RTCRtpTransceiver;name:string;kind:'audio'|'video'}[]=[];
+   for(const t of local.getTracks()){const kind=t.kind==='audio'?'audio':'video';
+    const tx=c.addTransceiver(t,{direction:'sendonly',streams:[local],...(kind==='video'?{sendEncodings:[{maxBitrate:400_000,maxFramerate:20}]}:{})});
+    txs.push({tx,name:`${me.user_id.slice(0,8)}-${kind}-${Date.now().toString(36)}`,kind});}
+   await run(async()=>{const o=await c.createOffer();await c.setLocalDescription(o);
+    for(const x of txs)if(x.tx.mid)tracks.push({mid:x.tx.mid,name:x.name,kind:x.kind});
+    const r=await api<{sdp:string}>({action:'push',id,sdp:o.sdp,tracks});await c.setRemoteDescription({type:'answer',sdp:r.sdp});});
+   setPhase('in');
+  }catch(e){setErr((e as Error).message);setPhase('lobby');pc.current?.close();pc.current=null;}
+ }
+
+ // Heartbeat: say we're here, read who else is, and pull anything new.
+ useEffect(()=>{if(phase!=='in')return;let on=true;
+  const beat=async()=>{try{const d=drop.current;drop.current=[];
+    const r=await api<{peers:Peer[]}>({action:'beat',id,...flags.current,...(d.length?{drop:d}:{})});if(!on)return;setPeers(r.peers);void pull(r.peers);
+    const live=new Set(r.peers.map(p=>p.session_id));setRemotes(x=>Object.fromEntries(Object.entries(x).filter(([k])=>live.has(k))));}catch{}};
+  void beat();const t=window.setInterval(()=>void beat(),BEAT_MS);
+  // Who is talking: each incoming audio track's level from the connection stats, read about once a second.
+  const lv=window.setInterval(()=>{const c=pc.current;if(!c)return;void c.getStats().then(st=>{const now=new Set<string>();
+   st.forEach((x:{type:string;kind?:string;trackIdentifier?:string;audioLevel?:number})=>{if(x.type!=='inbound-rtp'||x.kind!=='audio'||!x.trackIdentifier)return;const who=trackOwner.current.get(x.trackIdentifier);if(who&&(x.audioLevel??0)>0.04)now.add(who);});
+   setSpeaking(s=>s.size===now.size&&[...now].every(x=>s.has(x))?s:now);}).catch(()=>{});},800);
+  return()=>{on=false;window.clearInterval(t);window.clearInterval(lv);};},[phase,id,pull]);
+ // Send changes to mic, camera and hand straight away instead of waiting for the next beat.
+ useEffect(()=>{if(phase==='in')void api({action:'beat',id,mic,cam,hand}).catch(()=>{});},[mic,cam,hand,phase,id]);
+
+ const leave=useCallback(()=>{void api({action:'leave',id}).catch(()=>{});pc.current?.close();pc.current=null;local?.getTracks().forEach(t=>t.stop());screenTx.current?.sender.track?.stop();setPhase('left');},[id,local]);
+ useEffect(()=>{if(phase!=='in')return;const f=()=>{void fetch('/api/zarn/meet',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'leave',id})});};
+  window.addEventListener('pagehide',f);return()=>window.removeEventListener('pagehide',f);},[phase,id]);
+ useEffect(()=>()=>{pc.current?.close();},[]);
+
+ async function share(){
+  const c=pc.current;if(!c)return;
+  if(sharing){const t=screenTx.current?.sender.track;t?.stop();await screenTx.current?.sender.replaceTrack(null);drop.current.push(screenName.current);setSharing(false);return;}
+  try{const s=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:12,max:15}},audio:false});const track=s.getVideoTracks()[0];
+   const nm=`${me.user_id.slice(0,8)}-screen-${Date.now().toString(36)}`;screenName.current=nm;
+   track.onended=()=>{void screenTx.current?.sender.replaceTrack(null);drop.current.push(nm);setSharing(false);};
+   await run(async()=>{const tx=c.addTransceiver(track,{direction:'sendonly',sendEncodings:[{maxBitrate:1_200_000}]});screenTx.current=tx;
+    const o=await c.createOffer();await c.setLocalDescription(o);
+    const r=await api<{sdp:string}>({action:'push',id,sdp:o.sdp,tracks:[{mid:tx.mid!,name:nm,kind:'screen'}]});await c.setRemoteDescription({type:'answer',sdp:r.sdp});});
+   setSharing(true);
+  }catch(e){if((e as Error).name!=='NotAllowedError')setErr((e as Error).message);}
+ }
+
+ if(missing)return <div className="zn-page"><div className="zmr-center"><CalendarDays size={30}/><h2>This meeting isn’t available</h2><p>{err}</p><Link className="zn-btn" href="/zarn/meetings">Back to Meetings</Link></div></div>;
+ const meP={name:me.display_name,avatar:me.avatar_url||null,mic,cam,hand};
+ if(phase==='left')return <div className="zn-page"><div className="zmr-center"><h2>You left {title||'the meeting'}</h2><div className="zmr-row"><button type="button" className="zn-btn is-primary" onClick={()=>{setPeers([]);setRemotes({});pulled.current.clear();mids.current.clear();setPhase('lobby');}}>Rejoin</button><Link className="zn-btn" href="/zarn/meetings">Meetings</Link></div></div></div>;
+ if(phase!=='in')return <div className="zn-page"><div className="zmr-lobby">
+  <div className="zmr-preview"><Tile peer={meP} stream={local} kind="cam" self mirror/></div>
+  <div className="zmr-lobby-side"><h1>{title||'Meeting'}</h1><p>Check your camera and mic, then join.</p>
+   <div className="zmr-row"><button type="button" className={`zmr-btn${mic?'':' is-off'}`} aria-label={mic?'Mute':'Unmute'} onClick={()=>setMic(v=>!v)}>{mic?<Mic size={20}/>:<MicOff size={20}/>}</button>
+    <button type="button" className={`zmr-btn${cam?'':' is-off'}`} aria-label={cam?'Camera off':'Camera on'} disabled={!local?.getVideoTracks().length} onClick={()=>setCam(v=>!v)}>{cam?<Video size={20}/>:<VideoOff size={20}/>}</button></div>
+   {err&&<p className="zb-err is-flush" role="alert">{err}</p>}
+   <button type="button" className="zn-btn is-primary zmr-join" disabled={phase==='joining'||!local} onClick={()=>void join()}>{phase==='joining'?<><Loader2 size={16} className="zn-spin"/>Joining…</>:'Join now'}</button>
+  </div></div></div>;
+
+ const others=peers.filter(p=>p.session_id!==mySid);
+ const screens=others.filter(p=>remotes[p.session_id]?.screen&&p.tracks.some(t=>t.kind==='screen'));
+ const n=others.length+1,cols=n<=1?1:n<=4?2:n<=9?3:n<=16?4:5;
+ const tiles=[<Tile key="me" peer={meP} stream={local} kind="cam" self mirror/>,...others.map(p=><Tile key={p.session_id} peer={p} stream={p.tracks.some(t=>t.kind==='video')?remotes[p.session_id]?.video??null:null} kind="cam" speaking={speaking.has(p.session_id)}/>)];
+ return <div className="zn-page zmr">
+  <header className="zmr-top"><div><b>{title}</b><small>{n} in the meeting</small></div>
+   <button type="button" className="zn-btn" onClick={()=>{void navigator.clipboard.writeText(`${location.origin}/zarn/meet/${id}`);setCopied(true);setTimeout(()=>setCopied(false),1800);}}><Link2 size={15}/>{copied?'Link copied':'Copy link'}</button></header>
+  <div className={`zmr-stage${screens.length?' has-screen':''}`}>
+   {screens.length>0&&<div className="zmr-screen"><Tile peer={screens[0]} stream={remotes[screens[0].session_id]?.screen??null} kind="screen"/></div>}
+   <div className="zmr-grid" style={{'--cols':screens.length?1:cols} as React.CSSProperties}>{tiles}</div>
+   {people&&<aside className="zmr-people"><h3>People <small>{n}</small></h3><ul>{[{...meP,user_id:me.user_id,session_id:mySid},...others].map(p=><li key={p.session_id}><span>{p.name}{p.user_id===me.user_id?' (you)':''}</span>{p.hand&&<Hand size={14}/>}{p.mic?<Mic size={14}/>:<MicOff size={14} className="is-off"/>}</li>)}</ul></aside>}
+  </div>
+  {others.map(p=>remotes[p.session_id]?.audio?<RemoteAudio key={`a-${p.session_id}`} stream={remotes[p.session_id]!.audio!}/>:null)}
+  {err&&<p className="zb-err" role="alert">{err}</p>}
+  <nav className="zmr-bar" aria-label="Meeting controls">
+   <button type="button" className={`zmr-btn${mic?'':' is-off'}`} aria-label={mic?'Mute':'Unmute'} onClick={()=>setMic(v=>!v)}>{mic?<Mic size={20}/>:<MicOff size={20}/>}</button>
+   <button type="button" className={`zmr-btn${cam?'':' is-off'}`} aria-label={cam?'Camera off':'Camera on'} disabled={!local?.getVideoTracks().length} onClick={()=>setCam(v=>!v)}>{cam?<Video size={20}/>:<VideoOff size={20}/>}</button>
+   {typeof navigator!=='undefined'&&'getDisplayMedia' in (navigator.mediaDevices??{})&&<button type="button" className={`zmr-btn${sharing?' is-on':''}`} aria-label={sharing?'Stop sharing':'Share screen'} onClick={()=>void share()}>{sharing?<MonitorX size={20}/>:<MonitorUp size={20}/>}</button>}
+   <button type="button" className={`zmr-btn${hand?' is-on':''}`} aria-label={hand?'Lower hand':'Raise hand'} onClick={()=>setHand(v=>!v)}><Hand size={20}/></button>
+   <button type="button" className={`zmr-btn${people?' is-on':''}`} aria-label="People" onClick={()=>setPeople(v=>!v)}><Users size={20}/></button>
+   <button type="button" className="zmr-btn is-leave" aria-label="Leave" onClick={leave}><PhoneOff size={20}/></button>
+  </nav>
+ </div>;
+}

@@ -1,9 +1,11 @@
 import 'server-only';
 import {serviceClient} from '@/lib/supabase/server';
 import {pushTo} from '@/lib/zarn-push';
+import {siteUrl} from '@/lib/newsletter';
 import {accessToken,getAccount,zoho,type MailAccount} from '@/lib/zoho-mail';
-// Meetings: each occurrence gets its own Zoho Meeting link under the organiser's Zoho account, made up to two days
-// ahead (when the meeting is set up, then by the daily job), and every invited teammate gets it in a DM and by email.
+// Meetings: each occurrence gets its own ZARN meeting room (Cloudflare Realtime), made up to two days ahead (when the
+// meeting is set up, then by the daily job), and every invited teammate gets the link in a DM, a push and by email.
+// Older occurrences may still carry a Zoho Meeting link; those are cancelled in Zoho when the occurrence is.
 export type Repeat='none'|'daily'|'weekdays'|'weekly'|'biweekly'|'monthly';
 export const repeats:{key:Repeat;label:string}[]=[{key:'none',label:'Does not repeat'},{key:'daily',label:'Every day'},{key:'weekdays',label:'Every weekday (Mon to Fri)'},
  {key:'weekly',label:'Every week'},{key:'biweekly',label:'Every 2 weeks'},{key:'monthly',label:'Every month'}];
@@ -54,7 +56,9 @@ export async function organizerAccount(userId:string){
  return a;
 }
 // Checks the organiser can create Zoho meetings, before anything is saved.
-export async function checkOrganizer(userId:string){await ids(await organizerAccount(userId));}
+export async function checkOrganizer(_userId:string){void _userId;}
+// Each occurrence's room shares its run's id.
+export const roomLink=(runId:string)=>`${siteUrl()}/zarn/meet/${runId}`;
 
 async function createLink(a:MailAccount,m:Meeting,start:number){
  const {org,user}=await ids(a);
@@ -90,17 +94,17 @@ async function notify(m:Meeting,runId:string,start:number,link:string,changed?:'
  if(!others.length)return;
  const {data:members}=await svc.from('zarn_members').select('user_id,display_name,email,work_email').in('user_id',[m.organizer_id,...others]);
  const org=members?.find(x=>x.user_id===m.organizer_id);
- const body=changed?`Meeting cancelled: ${m.title}\n${when(start)}`:`Meeting: ${m.title}\n${when(start)} · ${m.duration_min} min${repeatText(m)}\n${m.agenda?`${m.agenda}\n`:''}Join on Zoho Meeting: ${link}`;
+ const body=changed?`Meeting cancelled: ${m.title}\n${when(start)}`:`Meeting: ${m.title}\n${when(start)} · ${m.duration_min} min${repeatText(m)}\n${m.agenda?`${m.agenda}\n`:''}Join in ZARN: ${link}`;
  for(const u of others){
   const ch=await dmWith(m.organizer_id,u).catch(()=>undefined);
   if(ch)await svc.from('zarn_messages').insert({channel_id:ch,user_id:m.organizer_id,body,attachments:[]});
  }
- await pushTo(others,{title:changed?`Cancelled: ${m.title}`:`${org?.display_name??'A teammate'} invited you to ${m.title}`,body:when(start),tag:`meeting-${runId}`,url:'/zarn/meetings'}).catch(()=>0);
+ await pushTo(others,{title:changed?`Cancelled: ${m.title}`:`${org?.display_name??'A teammate'} invited you to ${m.title}`,body:when(start),tag:`meeting-${runId}`,url:changed?'/zarn/meetings':`/zarn/meet/${runId}`}).catch(()=>0);
  const a=await getAccount(m.organizer_id);
  const to=(members??[]).filter(x=>others.includes(x.user_id)).map(x=>(x.work_email||x.email||'').trim()).filter(Boolean);
  if(a&&to.length){
   const html=changed?`<p>${esc(m.title)} on ${esc(when(start))} has been cancelled.</p>`:
-   `<p><b>${esc(m.title)}</b></p><p>${esc(when(start))} (Lagos time) · ${m.duration_min} minutes${esc(repeatText(m))}</p>${m.agenda?`<p>${esc(m.agenda).replace(/\n/g,'<br>')}</p>`:''}<p><a href="${esc(link)}">Join on Zoho Meeting</a></p><p style="color:#777">Sent from ZARN</p>`;
+   `<p><b>${esc(m.title)}</b></p><p>${esc(when(start))} (Lagos time) · ${m.duration_min} minutes${esc(repeatText(m))}</p>${m.agenda?`<p>${esc(m.agenda).replace(/\n/g,'<br>')}</p>`:''}<p><a href="${esc(link)}">Join the meeting in ZARN</a></p><p style="color:#777">Sent from ZARN</p>`;
   await zoho(a,'/messages',{method:'POST',json:{fromAddress:a.email,toAddress:to.join(','),subject:`${changed?'Cancelled':'Invitation'}: ${m.title} · ${when(start)}`,content:`<div style="font-family:Arial,sans-serif;font-size:14px">${html}</div>`,mailFormat:'html'}}).catch(()=>0);
  }
 }
@@ -117,9 +121,9 @@ export async function ensureRuns(meetingId?:string){
    const {data:run}=await svc.from('zarn_meeting_runs').upsert({meeting_id:m.id,starts_at:new Date(t).toISOString()},{onConflict:'meeting_id,starts_at',ignoreDuplicates:true}).select('id').maybeSingle();
    if(!run)continue; // already made earlier
    try{
-    const a=await organizerAccount(m.organizer_id),link=await createLink(a,m,t);
-    await svc.from('zarn_meeting_runs').update({zoho_key:link.key,join_link:link.join,start_link:link.start,error:null,notified_at:new Date().toISOString()}).eq('id',run.id);
-    await notify(m,run.id,t,link.join);made++;
+    const link=roomLink(run.id);
+    await svc.from('zarn_meeting_runs').update({join_link:link,start_link:link,error:null,notified_at:new Date().toISOString()}).eq('id',run.id);
+    await notify(m,run.id,t,link);made++;
    }catch(e){await svc.from('zarn_meeting_runs').update({error:(e as Error).message.slice(0,300)}).eq('id',run.id);}
   }
  }
@@ -131,9 +135,9 @@ export async function retryRun(runId:string){
  const {data:run}=await svc.from('zarn_meeting_runs').select('*,meeting:zarn_meetings(*)').eq('id',runId).maybeSingle();
  if(!run)throw new MeetingError('Meeting not found.');
  const m=run.meeting as Meeting,t=new Date(run.starts_at).getTime();
- const a=await organizerAccount(m.organizer_id),link=await createLink(a,m,t);
- await svc.from('zarn_meeting_runs').update({zoho_key:link.key,join_link:link.join,start_link:link.start,error:null,notified_at:new Date().toISOString()}).eq('id',runId);
- await notify(m,runId,t,link.join);
+ const link=roomLink(runId);
+ await svc.from('zarn_meeting_runs').update({zoho_key:null,join_link:link,start_link:link,error:null,notified_at:new Date().toISOString()}).eq('id',runId);
+ await notify(m,runId,t,link);
 }
 export async function cancelRun(m:Meeting,run:{id:string;starts_at:string;zoho_key:string|null;join_link:string|null}){
  await serviceClient().from('zarn_meeting_runs').update({cancelled_at:new Date().toISOString()}).eq('id',run.id);
