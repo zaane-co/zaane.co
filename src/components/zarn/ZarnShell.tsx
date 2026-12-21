@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 import {deliverDrop,hasDropTarget,isFileDrag} from './drop';
 import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
-import {Clock,HardDrive,BookUser,StickyNote,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,BarChart3,Tags,PieChart,Gauge,Activity,CalendarDays,Palette} from 'lucide-react';
+import {Clock,HardDrive,BookUser,StickyNote,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,BarChart3,Tags,PieChart,Gauge,Activity,CalendarDays,Palette,ListOrdered} from 'lucide-react';
 import {ACCENTS,useAccent,writeAccent} from '@/lib/zarn-accent';
 import {useAdminTheme,writeTheme} from '@/lib/admin-theme';
 import {useZarn} from './ZarnProvider';
@@ -227,6 +227,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
        {link('/zarn/business',<PieChart size={15}/>,'Overview')}
        {link('/zarn/business/books',<Landmark size={15}/>,'Books',0,false)}
        {link('/zarn/business/money',<Wallet size={15}/>,'Money')}
+       {link('/zarn/business/transactions',<ListOrdered size={15}/>,'Transactions')}
       </>)}
       {section('finin','Money in',<>
        {link('/zarn/business/invoices',<FileText size={15}/>,'Invoices',0,false)}

@@ -145,7 +145,7 @@ export async function POST(request:Request){
    return Response.json({ok:true});
   }
   case 'company_save':{
-   const {id:rowId,...v}=b;const row={...v,name:v.name.replace(/\s+/g,' ')};
+   const {id:rowId,action:_action,...v}=b;void _action;const row={...v,name:v.name.replace(/\s+/g,' ')};
    const res=rowId?await db.from('zarn_biz_companies').update(row).eq('id',rowId).select('id').single():await db.from('zarn_biz_companies').insert({...row,created_by:me.user_id}).select('id').single();
    if(res.error)return fail(res.error.code==='23505'?'A company with that name already exists.':'Could not save the company.');
    if(rowId)await db.from('zarn_biz_contacts').update({company:row.name}).eq('company_id',rowId);
@@ -162,7 +162,7 @@ export async function POST(request:Request){
    return Response.json({deals:data,contacts:contacts??[],companies:companies??[],services:services??[]});
   }
   case 'deal_save':{
-   const {id:rowId,...v}=b;
+   const {id:rowId,action:_action,...v}=b;void _action;
    const {data:c}=v.contact_id?await db.from('zarn_biz_contacts').select('company_id').eq('id',v.contact_id).maybeSingle():{data:null};
    // Winning a deal starts its contract; an ongoing contract has no end date.
    const row={...v,end_on:v.ongoing?null:v.end_on,contract_status:v.stage==='won'&&!v.contract_status?'active':v.contract_status,company_id:c?.company_id??null,updated_at:now,...(v.stage==='won'?{won_at:now}:{})};
@@ -249,7 +249,7 @@ export async function POST(request:Request){
    return Response.json({ok:true});
   }
   case 'invoice_save':{
-   const {id:rowId,...v}=b;
+   const {id:rowId,action:_action,...v}=b;void _action;
    if(v.due_date<v.issue_date)return fail('The due date can’t be before the issue date.');
    const t=invoiceTotals(v.items,v.tax_rate,v.discount),row={...v,subtotal:t.subtotal,total:t.total};
    if(rowId){
@@ -365,7 +365,7 @@ export async function POST(request:Request){
    return Response.json({bill,payments:paid??[],books:books??[],categories:cats??[]});
   }
   case 'bill_save':{
-   const {id:rowId,...v}=b;
+   const {id:rowId,action:_action,...v}=b;void _action;
    const row={...v,amount:Math.round(v.amount*100)/100,start_on:v.repeat==='none'?null:v.due_on};
    const {error}=rowId?await db.from('zarn_bills').update({...row,reminded_for:null}).eq('id',rowId):await db.from('zarn_bills').insert({...row,created_by:me.user_id});
    return error?fail('Could not save the bill.'):Response.json({ok:true});
