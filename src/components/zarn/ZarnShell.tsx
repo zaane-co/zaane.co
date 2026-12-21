@@ -4,7 +4,8 @@ import {useEffect,useRef,useState} from 'react';
 import {deliverDrop,hasDropTarget,isFileDrag} from './drop';
 import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
-import {Clock,HardDrive,BookUser,StickyNote,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,BarChart3,Tags,PieChart,Gauge,Activity,CalendarDays} from 'lucide-react';
+import {Clock,HardDrive,BookUser,StickyNote,Phone,MessageSquareText,PencilLine,Check,ChevronRight,ExternalLink,Smile,FileText,Bookmark,FolderKanban,Hash,AtSign,TrendingUp,Bell,Files,ListChecks,Volume2,VolumeX,Briefcase,ChevronDown,ChevronLeft,Contact,Download,Home,LayoutDashboard,LogOut,MessageSquare,MessageSquarePlus,Moon,Plus,Search,Settings2,Sun,UserPlus,UserRound,Users,X,Inbox,Wallet,Receipt,CalendarClock,Building2,KanbanSquare,Archive,Mail,Landmark,BarChart3,Tags,PieChart,Gauge,Activity,CalendarDays,Palette} from 'lucide-react';
+import {ACCENTS,useAccent,writeAccent} from '@/lib/zarn-accent';
 import {useAdminTheme,writeTheme} from '@/lib/admin-theme';
 import {useZarn} from './ZarnProvider';
 import {Avatar} from './format';
@@ -12,7 +13,7 @@ import {NewProject} from './Projects';
 import {ManageGroups} from './ProjectExtras';
 import Assistant from './Assistant';
 import ZBotMark from './ZBotMark';
-import {Browse,Invite,NewChannel,NewDm,Profile,SearchDialog} from './Dialogs';
+import {Browse,Invite,Modal,NewChannel,NewDm,Profile,SearchDialog} from './Dialogs';
 import AddClient from './AddClient';
 import {useInstall} from './ZarnPwa';
 import ProfileSheet from './ProfileSheet';
@@ -39,7 +40,8 @@ const tabs=['/zarn/home','/zarn/todos','/zarn/drive','/zarn/projects','/zarn/cli
 // ZARN layout. Computers: a rail switches between Chat, Business and Clients, with that area's sidebar.
 // Phones: Slack-style bottom tabs (Home, DMs, Clients, Activity, You), full-screen lists, back arrows in conversations.
 export default function ZarnShell({children,workspace='ZARN'}:{children:React.ReactNode;workspace?:string}){
- const z=useZarn(),{me,channels}=z,pathname=usePathname(),{light}=useAdminTheme();
+ const z=useZarn(),{me,channels}=z,pathname=usePathname(),{light}=useAdminTheme(),accent=useAccent();
+ const [colorOpen,setColorOpen]=useState(false);
  const nav=useNav(),{staffAdmin,guest,canCreate,canBusiness,canAddClient,starred,rooms,dms,clients,archivedClients,badges}=nav;
  // Everyone on the team appears under Direct messages, even before you have talked; clicking starts the DM.
  const dmWith=new Set(dms.flatMap(c=>(c.dm_key??"").split(",")));
@@ -115,7 +117,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
  const leaveProfile=()=>{const st=history.state as {znProfile?:number}|null;if(st?.znProfile){const rest={...st};delete rest.znProfile;try{history.replaceState(rest,'',location.href);}catch{}}setProfileId(null);};
  const closeProfile=()=>{if((history.state as {znProfile?:number}|null)?.znProfile)history.back();else setProfileId(null);};
  return <ConfirmProvider><CallProvider><ClockProvider><ShellCtx.Provider value={{open:setDialog,profile:openProfile}}>
- <div className={`zarn${light?' is-light':''}${isTab?' is-tab':' is-deep'}${routeArea==='drive'||routeArea==='mail'?' is-drive':''}${fileDrag&&hasDropTarget()?' is-file-drag':''}`} data-lenis-prevent>
+ <div className={`zarn${light?' is-light':''}${isTab?' is-tab':' is-deep'}${routeArea==='drive'||routeArea==='mail'?' is-drive':''}${fileDrag&&hasDropTarget()?' is-file-drag':''}`} style={{'--z-accent':accent.hex} as React.CSSProperties} data-lenis-prevent>
  <ClockModals/>
   <div className="zn-nav-wrap">
    <nav className="zn-rail" aria-label="Areas">
@@ -158,6 +160,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
       <div className="zn-menu-me"><Avatar m={me} size={36} online/><span><b>{me.display_name}</b><small>{me.status_text||me.title||me.email}</small></span></div>
       <button type="button" onClick={()=>{setMenu(false);setDialog('profile');}}><UserRound size={15}/>Profile and status</button>
       <button type="button" role="switch" aria-checked={light} className="zn-theme-toggle" onClick={()=>writeTheme(!light)}><Sun size={15}/>Light mode<i className={light?'is-on':''}/></button>
+      <button type="button" onClick={()=>{setMenu(false);setColorOpen(true);}}><Palette size={15}/>Colour theme<em><i className="zn-swatch-dot" style={{background:accent.hex}}/>{accent.name}<ChevronRight size={14}/></em></button>
       <button type="button" onClick={()=>{setMenu(false);setSoundOpen(true);}}>{sound?<Volume2 size={15}/>:<VolumeX size={15}/>}Message sounds<em>{sound?(tones.find(t=>t.id===soundCfg.tone)?.label??'On'):'Off'}<ChevronRight size={14}/></em></button>
       <button type="button" onClick={()=>{setMenu(false);setPrefs('notifications');}}><Bell size={15}/>Notifications<em>{push.state==='on'?'On':push.state==='error'?'Fix':'Off'}<ChevronRight size={14}/></em></button>
       {push.state==='error'&&<p className="zn-menu-note">{push.reason}</p>}
@@ -293,6 +296,11 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
   <Toast/>
   <PrefsListener open={()=>setPrefs('availability')}/>
   {soundOpen&&<SoundDialog onClose={()=>setSoundOpen(false)}/>}
+  {colorOpen&&<Modal title="Colour theme" onClose={()=>setColorOpen(false)}><div className="zn-modal-body">
+   <p className="zn-note">Pick the colour for buttons, the selected item, badges and links. It is saved on this device and works in light and dark mode.</p>
+   <div className="zn-swatches" role="radiogroup" aria-label="Colour theme">{ACCENTS.map(a=><button key={a.id} type="button" role="radio" aria-checked={accent.id===a.id} className={`zn-swatch${accent.id===a.id?' is-on':''}`} onClick={()=>writeAccent(a.id)}>
+    <i style={{background:a.hex}}>{accent.id===a.id&&<Check size={16}/>}</i><span>{a.name}</span></button>)}</div>
+  </div></Modal>}
   {dialog==='channel'&&<NewChannel onClose={()=>setDialog(null)}/>}
   {newProject&&<NewProject onClose={()=>setNewProject(false)}/>}
   {managingGroups&&<ManageGroups onClose={()=>setManagingGroups(false)}/>}

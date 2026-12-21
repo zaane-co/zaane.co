@@ -2039,7 +2039,7 @@ a.zn-act-row:hover{background:var(--z-hover)}
 .zs-grid td{height:26px;max-width:110px;padding:0 6px;border-right:1px solid var(--z-border);border-bottom:1px solid var(--z-border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--z-fg);cursor:cell;position:relative}
 .zs-grid td.is-num{text-align:right}.zs-grid td.is-c{text-align:center}.zs-grid td.is-r{text-align:right}.zs-grid td.is-b{font-weight:800}
 .zs-grid td.is-err{color:#ef4444}
-.zs-grid td.is-in{background:rgba(241,12,69,.12)}
+.zs-grid td.is-in{background:color-mix(in srgb,var(--z-accent) 12%,transparent)}
 .zs-grid td.is-cur{box-shadow:inset 0 0 0 2px var(--z-accent)}
 .zs-in{position:absolute;inset:0;width:100%;height:100%;padding:0 6px;border:2px solid var(--z-accent);background:var(--z-bg);color:var(--z-fg);font:inherit;outline:0}
 .zs-tabs{display:flex;align-items:center;gap:4px;padding:6px 12px;border-top:1px solid var(--z-border);overflow-x:auto;flex-shrink:0}
@@ -4503,3 +4503,14 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zck-tag{display:inline-flex;align-items:center;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:600;color:#fff;background:#52525b}
 .zck-tag.is-on_time{background:#16a34a}.zck-tag.is-early{background:#2563eb}.zck-tag.is-late{background:#dc2626}.zck-tag.is-left{background:#d97706}
 .zck-worktime{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}@media (max-width:520px){.zck-worktime{grid-template-columns:1fr 1fr}}
+
+/* Colour themes: warnings and overdue stay red whatever colour someone picks */
+.zn-menu .is-danger,.zn-menu>button.is-danger,.zn-menu>button.is-danger svg{color:#ef4444}
+.zn-due.is-overdue{background:#dc2626;border-color:#dc2626}
+.zn-dotline.is-overdue{background:#dc2626}
+.zn-swatch-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.zn-swatches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+.zn-swatch{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border:1px solid var(--z-border);border-radius:12px;background:transparent;color:var(--z-fg);font-size:12.5px;cursor:pointer}
+.zn-swatch:hover{background:var(--z-hover)}.zn-swatch.is-on{border-color:var(--z-fg)}
+.zn-swatch i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;color:#fff}
+@media (max-width:420px){.zn-swatches{grid-template-columns:repeat(3,minmax(0,1fr))}}
