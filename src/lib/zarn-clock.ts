@@ -1,10 +1,11 @@
 // Clock in: shared rules for time entries. Pure functions, used by the server and the screens.
 export type Loc={lat:number;lng:number;acc?:number}|{status:'denied'|'unavailable'};
-export type Entry={id:string;user_id:string;clock_in:string;clock_out:string|null;break_seconds:number;break_started_at:string|null;note:string;in_loc:Loc|null;out_loc:Loc|null;edited_by:string|null;edited_at:string|null;edit_reason:string|null;last_seen_at?:string|null;away_seconds?:number;wrapup?:Wrap[]|null;wrapup_skipped?:boolean;review_status?:'approved'|'queried'|null;review_note?:string|null;reviewed_at?:string|null};
-export type Wrap={title:string;action:'done'|'moved'|'not_done';note?:string;date?:string};
-export type DueTask={id:string;title:string;due_at:string;status:string};
-export type ClockSettings={location_mode:'off'|'record';day_hours:number;default_hours:number;away_mode:'off'|'pause';approver_roles:string[]};
-export const ENTRY_COLUMNS='id,user_id,clock_in,clock_out,break_seconds,break_started_at,note,in_loc,out_loc,edited_by,edited_at,edit_reason,last_seen_at,away_seconds,wrapup,wrapup_skipped,review_status,review_note,reviewed_at';
+export type Entry={id:string;user_id:string;clock_in:string;clock_out:string|null;break_seconds:number;break_started_at:string|null;note:string;in_loc:Loc|null;out_loc:Loc|null;edited_by:string|null;edited_at:string|null;edit_reason:string|null;last_seen_at?:string|null;away_seconds?:number;wrapup?:Wrap[]|null;wrapup_skipped?:boolean;review_status?:'approved'|'queried'|null;review_note?:string|null;reviewed_at?:string|null;plan?:PlanItem[]|null;start_diff_min?:number|null;end_diff_min?:number|null};
+export type PlanItem={task_id:string;title:string};
+export type Wrap={task_id?:string;title:string;action:'done'|'moved'|'not_done';note?:string;date?:string;planned?:boolean};
+export type DueTask={id:string;title:string;due_at:string|null;status:string;planned?:boolean};
+export type ClockSettings={location_mode:'off'|'record';day_hours:number;default_hours:number;away_mode:'off'|'pause';approver_roles:string[];plan_mode:'off'|'required';plan_min:number;work_start:string;work_end:string;grace_min:number};
+export const ENTRY_COLUMNS='id,user_id,clock_in,clock_out,break_seconds,break_started_at,note,in_loc,out_loc,edited_by,edited_at,edit_reason,last_seen_at,away_seconds,wrapup,wrapup_skipped,review_status,review_note,reviewed_at,plan,start_diff_min,end_diff_min';
 const ZONE='Africa/Lagos',HOUR=3600e3;
 // A session still open after this long is probably a forgotten clock-out: the screens ask the person to fix it.
 export const STALE_HOURS=12;
@@ -63,3 +64,15 @@ export function checkEntry(clockIn:number,clockOut:number|null,now:number,others
  for(const o of others){const a=Date.parse(o.clock_in),b=o.clock_out?Date.parse(o.clock_out):now;if(clockIn<b&&end>a)return 'That overlaps another entry of yours.';}
  return null;
 }
+
+// Minutes since midnight, in Lagos time, for an instant; and for a "HH:MM" setting.
+export const localMinutes=(ms:number)=>{const [h,m]=new Date(ms).toLocaleTimeString('en-GB',{timeZone:ZONE,hour:'2-digit',minute:'2-digit',hour12:false}).split(':').map(Number);return (h%24)*60+m;};
+export const hmMinutes=(hm:string)=>{const [h,m]=hm.split(':').map(Number);return h*60+(m||0);};
+// How the day's first clock-in compares with the work start time, allowing the grace minutes.
+export function arrival(diff:number|null|undefined,grace:number):{kind:'early'|'on_time'|'late';label:string}|null{
+ if(diff==null)return null;
+ if(diff>grace)return {kind:'late',label:`Late ${fmtHM(diff*60)}`};
+ if(diff<0)return {kind:'early',label:`Early ${fmtHM(-diff*60)}`};
+ return {kind:'on_time',label:'On time'};
+}
+export const leftEarlyLabel=(diff:number|null|undefined)=>diff!=null&&diff>0?`Left ${fmtHM(diff*60)} early`:null;

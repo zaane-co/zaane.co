@@ -213,6 +213,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
        {link('/zarn/performance/work',<FileText size={15}/>,'Work')}
        {link('/zarn/performance/activity',<Activity size={15}/>,'Activity')}
        {link('/zarn/performance/meetings',<CalendarDays size={15}/>,'Meetings')}
+       {link('/zarn/performance/attendance',<Clock size={15}/>,'Attendance')}
       </>)}
       {section('perfpeople','People',Object.values(z.people).filter(p=>p.account_type==='member'&&!p.deactivated_at).sort((a,b)=>a.display_name.localeCompare(b.display_name)).map(p=>
        <Link key={p.user_id} href={`/zarn/performance/p/${p.user_id}`} className={`zn-nav-item${pathname===`/zarn/performance/p/${p.user_id}`?' is-active':''}`}><Avatar m={p} size={20}/><span>{p.display_name}</span></Link>))}

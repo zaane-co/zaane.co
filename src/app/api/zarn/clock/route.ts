@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {serviceClient} from '@/lib/supabase/server';
 import {zarnMember} from '@/lib/zarn-server';
-import {ENTRY_COLUMNS,MAX_ENTRY_HOURS,awaySince,addDays,type DueTask,type Wrap,checkEntry,cleanLoc,clockTime,dayKey,dayStartIso,mapLink,weekStart,workedSeconds,isStale,type ClockSettings,type Entry} from '@/lib/zarn-clock';
+import {ENTRY_COLUMNS,MAX_ENTRY_HOURS,awaySince,addDays,type DueTask,type Wrap,checkEntry,cleanLoc,clockTime,dayKey,dayStartIso,mapLink,weekStart,workedSeconds,isStale,localMinutes,hmMinutes,type PlanItem,type ClockSettings,type Entry} from '@/lib/zarn-clock';
 // Clock in. Every time comes from this server's clock, never the phone's. A person reads their own entries; admins and roles that oversee
 // (the ones switched to "add to every task", like HR and Operations) can also see everyone's. Only admins change the settings.
 export const runtime='nodejs';
@@ -12,7 +12,8 @@ const loc=z.object({lat:z.number().optional(),lng:z.number().optional(),acc:z.nu
 const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('status')}),
  z.object({action:z.literal('ping')}),
- z.object({action:z.literal('in'),loc,note:z.string().max(300).optional()}),
+ z.object({action:z.literal('in'),loc,note:z.string().max(300).optional(),plan:z.object({ids:z.array(z.string().uuid()).max(30),add:z.array(z.string().trim().min(2).max(200)).max(20)}).optional()}),
+ z.object({action:z.literal('plan_tasks')}),
  z.object({action:z.literal('out'),loc,note:z.string().max(300).optional(),skipped:z.boolean().optional(),wrapup:z.array(z.object({task_id:z.string().uuid(),action:z.enum(['done','moved','not_done']),note:z.string().trim().max(300).optional(),date:day.optional()})).max(50).optional()}),
  z.object({action:z.literal('wrapup_tasks')}),
  z.object({action:z.literal('review'),id:z.string().uuid(),status:z.enum(['approved','queried']),note:z.string().trim().max(300).optional()}),
@@ -22,7 +23,7 @@ const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('entries'),user_id:z.string().uuid(),from:day,to:day}),
  z.object({action:z.literal('edit'),id:z.string().uuid(),clock_in:z.string().max(40),clock_out:z.string().max(40).nullable(),reason:z.string().trim().min(3).max(300)}),
  z.object({action:z.literal('member_hours'),user_id:z.string().uuid(),day_hours:z.number().min(1).max(24).nullable()}),
- z.object({action:z.literal('settings'),location_mode:z.enum(['off','record']),away_mode:z.enum(['off','pause']),day_hours:z.number().min(1).max(24)}),
+ z.object({action:z.literal('settings'),location_mode:z.enum(['off','record']),away_mode:z.enum(['off','pause']),day_hours:z.number().min(1).max(24),plan_mode:z.enum(['off','required']).optional(),plan_min:z.number().int().min(1).max(20).optional(),work_start:z.string().regex(/^\d{2}:\d{2}$/).optional(),work_end:z.string().regex(/^\d{2}:\d{2}$/).optional(),grace_min:z.number().int().min(0).max(180).optional()}),
 ]);
 type Me=NonNullable<Awaited<ReturnType<typeof zarnMember>>>;
 // Who can see everyone's time (admins, the roles that oversee, and the approver roles) and who can approve it (admins and the approver roles an admin picked).
@@ -42,17 +43,37 @@ async function dueTasks(db:Svc,userId:string,today:string):Promise<DueTask[]>{
   const {data}=await db.from('zarn_tasks').select('id,title,due_at,status').in('id',ids.slice(i,i+100)).neq('status','done').not('due_at','is',null).lte('due_at',today);
   out.push(...((data??[]) as DueTask[]));
  }
- return out.sort((x,y)=>x.due_at.localeCompare(y.due_at)).slice(0,30);
+ return out.sort((x,y)=>(x.due_at??'').localeCompare(y.due_at??'')).slice(0,30);
 }
 const settingsOf=async(db:Svc,userId?:string):Promise<ClockSettings>=>{
- const {data}=await db.from('zarn_time_settings').select('location_mode,day_hours,away_mode').eq('id',true).maybeSingle();
+ // '*' so the clock keeps working before newer columns exist
+ const {data}=await db.from('zarn_time_settings').select('*').eq('id',true).maybeSingle();
  const def=Number(data?.day_hours??8);
  const approver_roles=((await db.from('zarn_time_approver_roles').select('role_id')).data??[]).map(r=>r.role_id as string);
  // a personal figure, if an admin set one (ignored if that table isn't there yet)
  const own=userId?(await db.from('zarn_time_member_hours').select('day_hours').eq('user_id',userId).maybeSingle()).data:null;
- return {location_mode:(data?.location_mode as 'off'|'record')??'off',day_hours:own?Number(own.day_hours):def,default_hours:def,away_mode:(data?.away_mode as 'off'|'pause')??'pause',approver_roles};
+ return {location_mode:(data?.location_mode as 'off'|'record')??'off',day_hours:own?Number(own.day_hours):def,default_hours:def,away_mode:(data?.away_mode as 'off'|'pause')??'pause',approver_roles,
+  plan_mode:data?.plan_mode==='required'?'required':'off',plan_min:Number(data?.plan_min??1),work_start:String(data?.work_start??'09:00').slice(0,5),work_end:String(data?.work_end??'17:00').slice(0,5),grace_min:Number(data?.grace_min??10)};
 };
 const openOf=async(db:Svc,userId:string)=>((await db.from('zarn_time_entries').select(ENTRY_COLUMNS).eq('user_id',userId).is('clock_out',null).maybeSingle()).data as Entry|null)??null;
+// Every open task assigned to this person (not the "add to every task" ones), for picking the day's plan. Due today or earlier first.
+async function openTasks(db:Svc,userId:string):Promise<DueTask[]>{
+ const ids=((await db.from('zarn_task_assignees').select('task_id').eq('user_id',userId).eq('auto',false).limit(2000)).data??[]).map(r=>r.task_id as string),out:DueTask[]=[];
+ for(let i=0;i<ids.length;i+=100){const {data}=await db.from('zarn_tasks').select('id,title,due_at,status').in('id',ids.slice(i,i+100)).neq('status','done');out.push(...((data??[]) as DueTask[]));}
+ return out.sort((x,y)=>(x.due_at??'9999').localeCompare(y.due_at??'9999')).slice(0,80);
+}
+// Today's entries for this person: the day's plan lives on the first one, and earlier wrap-ups say which planned tasks are already answered.
+const todayEntries=async(db:Svc,userId:string)=>((await db.from('zarn_time_entries').select(ENTRY_COLUMNS).eq('user_id',userId).gte('clock_in',dayStartIso(dayKey(Date.now()))).order('clock_in')).data??[]) as Entry[];
+// The planned tasks still to account for today, plus anything due today or earlier, each once.
+async function wrapList(db:Svc,userId:string){
+ const today=dayKey(Date.now()),entries=await todayEntries(db,userId);
+ const plan:PlanItem[]=entries.flatMap(e=>e.plan??[]),answered=new Set(entries.flatMap(e=>(e.wrapup??[]).map(w=>w.task_id).filter(Boolean) as string[]));
+ const pids=[...new Set(plan.map(p=>p.task_id))].filter(id=>!answered.has(id));
+ const rows=pids.length?((await db.from('zarn_tasks').select('id,title,due_at,status').in('id',pids)).data??[]) as DueTask[]:[];
+ const doneAlready=rows.filter(t=>t.status==='done'),ask=new Map<string,DueTask>(rows.filter(t=>t.status!=='done').map(t=>[t.id,{...t,planned:true}]));
+ for(const t of await dueTasks(db,userId,today))if(!ask.has(t.id)&&!answered.has(t.id))ask.set(t.id,t);
+ return {tasks:[...ask.values()],doneAlready};
+}
 // What the clock button and the Time page need: the open entry, this week's entries, and the settings.
 async function status(db:Svc,me:Me){
  const now=Date.now(),from=dayStartIso(weekStart(dayKey(now)));
@@ -83,8 +104,25 @@ export async function POST(request:Request){
  if(b.action==='ping'){await settle(db,await openOf(db,me.user_id),nowIso);return status(db,me);}
 
  if(b.action==='in'){
-  const settings=await settingsOf(db);
-  const row={user_id:me.user_id,clock_in:nowIso,note:(b.note??'').trim(),in_loc:settings.location_mode==='record'?cleanLoc(b.loc):null,last_seen_at:nowIso};
+  const settings=await settingsOf(db),now=Date.now(),today=dayKey(now),earlier=await todayEntries(db,me.user_id);
+  const first=!earlier.length,hasPlan=earlier.some(e=>e.plan?.length);
+  let plan:PlanItem[]|null=null;
+  // The day's first clock-in needs a plan when an admin has made it required; later sessions that day carry on with it.
+  if(settings.plan_mode==='required'&&!hasPlan){
+   const ids=[...new Set(b.plan?.ids??[])],add=(b.plan?.add??[]).filter(Boolean);
+   if(ids.length+add.length<settings.plan_min)return fail(`Plan at least ${settings.plan_min} task${settings.plan_min===1?'':'s'} for today before clocking in.`);
+   const mine=new Map((await openTasks(db,me.user_id)).map(t=>[t.id,t]));
+   if(ids.some(id=>!mine.has(id)))return fail('One of those tasks is no longer on your list. Reload and try again.');
+   plan=ids.map(id=>({task_id:id,title:mine.get(id)!.title.slice(0,120)}));
+   for(const title of add){
+    const {data,error}=await db.from('zarn_tasks').insert({title,status:'todo',due_at:today,project_id:null,created_by:me.user_id,position:now/1000}).select('id').single();
+    if(error||!data)return fail('Could not add your new tasks. Try again.');
+    await db.from('zarn_task_assignees').insert({task_id:data.id,user_id:me.user_id,project_id:null});
+    plan.push({task_id:data.id as string,title:title.slice(0,120)});
+   }
+  }
+  const row={user_id:me.user_id,clock_in:nowIso,note:(b.note??'').trim(),in_loc:settings.location_mode==='record'?cleanLoc(b.loc):null,last_seen_at:nowIso,
+   plan,start_diff_min:first?localMinutes(now)-hmMinutes(settings.work_start):null};
   const {error}=await db.from('zarn_time_entries').insert(row);
   // Already clocked in (a second tap, or another device): keep the first entry.
   if(error&&error.code!=='23505')return fail('Could not clock you in. Try again.');
@@ -96,17 +134,19 @@ export async function POST(request:Request){
    if(Date.now()-Date.parse(open.clock_in)>MAX_ENTRY_HOURS*36e5)return fail('This session has been open for over 24 hours, so the time may be wrong. Tap the pencil on it, set the time you really finished, and it will close.');
    await settle(db,open,nowIso);
    const settings=await settingsOf(db);
-   const today=dayKey(Date.now()),due=await dueTasks(db,me.user_id,today),byId=new Map(due.map(t=>[t.id,t]));
-   const wrap:Wrap[]=[];
+   const today=dayKey(Date.now()),{tasks:due,doneAlready}=await wrapList(db,me.user_id),byId=new Map(due.map(t=>[t.id,t]));
+   // With a required plan every task on the list must be answered; otherwise people may skip, as before.
+   if(settings.plan_mode==='required'&&due.some(t=>!(b.wrapup??[]).some(w=>w.task_id===t.id)))return fail('Say what happened to every task before clocking out.');
+   const wrap:Wrap[]=doneAlready.map(t=>({task_id:t.id,title:t.title.slice(0,120),action:'done' as const,planned:true}));
    for(const w of b.wrapup??[]){
     const t=byId.get(w.task_id);if(!t)return fail('One of those tasks is no longer on your list. Reload and try again.');
     if(w.action==='moved'&&(!w.date||w.date<=today))return fail('Pick a day after today for a task you are moving.');
     if(w.action==='not_done'&&(w.note??'').length<3)return fail('Say why a task was not done.');
-    wrap.push({title:t.title.slice(0,120),action:w.action,...(w.note?{note:w.note}:{}),...(w.date?{date:w.date}:{})});
+    wrap.push({task_id:t.id,title:t.title.slice(0,120),action:w.action,...(t.planned?{planned:true}:{}),...(w.note?{note:w.note}:{}),...(w.date?{date:w.date}:{})});
    }
    const brk=open.break_started_at?Math.max(0,Math.round((Date.now()-Date.parse(open.break_started_at))/1000)):0;
    const note=(b.note??'').trim()||open.note;
-   const {error}=await db.from('zarn_time_entries').update({clock_out:nowIso,break_seconds:open.break_seconds+brk,break_started_at:null,note,out_loc:settings.location_mode==='record'?cleanLoc(b.loc):null,wrapup:wrap.length?wrap:null,wrapup_skipped:!!b.skipped&&!wrap.length&&due.length>0}).eq('id',open.id).is('clock_out',null);
+   const {error}=await db.from('zarn_time_entries').update({clock_out:nowIso,break_seconds:open.break_seconds+brk,break_started_at:null,note,out_loc:settings.location_mode==='record'?cleanLoc(b.loc):null,wrapup:wrap.length?wrap:null,wrapup_skipped:settings.plan_mode!=='required'&&!!b.skipped&&!wrap.length&&due.length>0,end_diff_min:hmMinutes(settings.work_end)-localMinutes(Date.now())}).eq('id',open.id).is('clock_out',null);
    if(error)return fail('Could not clock you out. Try again.');
    // the answers take effect on the tasks (best effort: the clock-out itself is already saved)
    for(const w of b.wrapup??[]){
@@ -125,7 +165,11 @@ export async function POST(request:Request){
   return status(db,me);
  }
 
- if(b.action==='wrapup_tasks')return Response.json({tasks:await dueTasks(db,me.user_id,dayKey(Date.now()))});
+ if(b.action==='wrapup_tasks')return Response.json(await wrapList(db,me.user_id));
+ if(b.action==='plan_tasks'){
+  const settings=await settingsOf(db),needed=settings.plan_mode==='required'&&!(await todayEntries(db,me.user_id)).some(e=>e.plan?.length);
+  return Response.json({needed,min:settings.plan_min,tasks:needed?await openTasks(db,me.user_id):[],today:dayKey(Date.now())});
+ }
  if(b.action==='review'){
   if(!(await access(db,me)).approve)return fail('Only admins and the roles chosen to approve time can do this.',403);
   const {data:e}=await db.from('zarn_time_entries').select('id,user_id,clock_out').eq('id',b.id).maybeSingle();
@@ -150,7 +194,7 @@ export async function POST(request:Request){
  }
  if(b.action==='settings'){
   if(!me.zarnAdmin)return fail('Only a ZARN admin can change the clock settings.',403);
-  const {error}=await db.from('zarn_time_settings').update({location_mode:b.location_mode,away_mode:b.away_mode,day_hours:b.day_hours,updated_by:me.user_id,updated_at:nowIso}).eq('id',true);
+  const {error}=await db.from('zarn_time_settings').update({location_mode:b.location_mode,away_mode:b.away_mode,day_hours:b.day_hours,...(b.plan_mode?{plan_mode:b.plan_mode}:{}),...(b.plan_min?{plan_min:b.plan_min}:{}),...(b.work_start?{work_start:b.work_start}:{}),...(b.work_end?{work_end:b.work_end}:{}),...(b.grace_min!=null?{grace_min:b.grace_min}:{}),updated_by:me.user_id,updated_at:nowIso}).eq('id',true);
   if(!error&&b.away_mode==='off')await db.from('zarn_time_entries').update({last_seen_at:null}).is('clock_out',null);
   return error?fail('Could not save the settings.'):status(db,me);
  }

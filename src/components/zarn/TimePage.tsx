@@ -5,7 +5,7 @@ import {useZarn} from './ZarnProvider';
 import {Avatar} from './format';
 import {Modal} from './Dialogs';
 import {ClockPanel,clockApi,todaySeconds,useClock,useTick} from './Clock';
-import {addDays,clockTime,dayKey,dayLabel,fmtHM,mapLink,sumByDay,weekStart,workedSeconds,type Entry} from '@/lib/zarn-clock';
+import {addDays,arrival,clockTime,dayKey,dayLabel,fmtHM,leftEarlyLabel,mapLink,sumByDay,weekStart,workedSeconds,type Entry} from '@/lib/zarn-clock';
 
 function useNow(){const [n,set]=useState(()=>Date.now());useEffect(()=>{const t=setInterval(()=>set(Date.now()),30000);return()=>clearInterval(t);},[]);return n;}
 
@@ -41,7 +41,7 @@ function EditEntry({entry,onClose,onSaved}:{entry:Entry;onClose:()=>void;onSaved
 
 // A list of days, newest first, each with its entries.
 function Days({entries,now,target,canEdit,onEdit,onApprove,onQuery}:{entries:Entry[];now:number;target:number;canEdit:boolean;onEdit:(e:Entry)=>void;onApprove?:(e:Entry)=>void;onQuery?:(e:Entry)=>void}){
- const {people,me}=useZarn();
+ const {people,me}=useZarn(),grace=useClock()?.data?.settings.grace_min??10;
  const totals=useMemo(()=>sumByDay(entries,now),[entries,now]);
  const days=[...new Set(entries.map(e=>dayKey(e.clock_in)))].sort().reverse();
  if(!days.length)return <p className="zck-muted zck-empty">No time recorded in this period.</p>;
@@ -50,6 +50,8 @@ function Days({entries,now,target,canEdit,onEdit,onApprove,onQuery}:{entries:Ent
   <div className="zck-bar is-thin"><i style={{width:`${Math.min(100,(totals.get(d)??0)/(target*3600)*100)}%`}}/></div>
   <ul>{entries.filter(e=>dayKey(e.clock_in)===d).sort((a,b)=>a.clock_in.localeCompare(b.clock_in)).map(e=><li key={e.id}>
    <span className="zck-range">{clockTime(e.clock_in)} – {e.clock_out?clockTime(e.clock_out):<em>now</em>}</span>
+   {(()=>{const a=arrival(e.start_diff_min,grace);return a&&<span className={`zck-tag is-${a.kind}`}>{a.label}</span>;})()}
+   {e.clock_out&&leftEarlyLabel(e.end_diff_min)&&<span className="zck-tag is-left">{leftEarlyLabel(e.end_diff_min)}</span>}
    <span className="zck-meta">{e.break_seconds>0&&`break ${fmtHM(e.break_seconds)} · `}{(e.away_seconds??0)>=60&&`away ${fmtHM(e.away_seconds??0)} · `}{fmtHM(workedSeconds(e,now))}{e.note&&` · ${e.note}`}</span>
    {e.edited_at&&<span className="zck-edited" title={`${e.edit_reason??''}${e.edited_by?` (by ${people[e.edited_by]?.display_name??'someone'})`:''}`}>edited</span>}
    {mapLink(e.in_loc)&&<a className="zck-pin" href={mapLink(e.in_loc)!} target="_blank" rel="noreferrer" aria-label="Where they clocked in"><MapPin size={13}/></a>}
@@ -58,6 +60,7 @@ function Days({entries,now,target,canEdit,onEdit,onApprove,onQuery}:{entries:Ent
    {onApprove&&onQuery&&e.clock_out&&e.user_id!==me.user_id&&<span className="zck-rev">{e.review_status!=='approved'&&<button type="button" onClick={()=>onApprove(e)}>Approve</button>}<button type="button" onClick={()=>onQuery(e)}>Query</button></span>}
    {canEdit&&<button type="button" className="zck-edit" aria-label="Correct this entry" onClick={()=>onEdit(e)}><Pencil size={13}/></button>}
    {e.wrapup_skipped&&<p className="zck-wrap">Clocked out without a wrap-up.</p>}
+   {(e.plan?.length??0)>0&&<p className="zck-wrap">Planned: {e.plan!.map(p=>{const w=(e.wrapup??[]).find(x=>x.task_id===p.task_id);return `${p.title}${w?` (${w.action==='done'?'done':w.action==='moved'?'moved':'not done'})`:''}`;}).join(' · ')}</p>}
    {(e.wrapup??[]).some(w=>w.action!=='done')&&<p className="zck-wrap">{(e.wrapup??[]).filter(w=>w.action!=='done').map(w=>w.action==='moved'?`Moved to ${w.date}: ${w.title}`:`Not done: ${w.title}${w.note?` (${w.note})`:''}`).join(' · ')}</p>}
   </li>)}</ul>
  </section>)}</div>;
@@ -144,12 +147,29 @@ function Team({admin}:{admin:boolean}){
 
 function Settings(){
  const c=useClock();
- const [mode,setMode]=useState<'off'|'record'>(c?.data?.settings.location_mode??'off'),[hours,setHours]=useState(String(c?.data?.settings.default_hours??8)),[away,setAway]=useState<'off'|'pause'>(c?.data?.settings.away_mode??'pause'),[appr,setAppr]=useState<string[]>(c?.data?.settings.approver_roles??[]),{roles}=useZarn(),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
+ const [mode,setMode]=useState<'off'|'record'>(c?.data?.settings.location_mode??'off'),[hours,setHours]=useState(String(c?.data?.settings.default_hours??8)),[away,setAway]=useState<'off'|'pause'>(c?.data?.settings.away_mode??'pause'),[appr,setAppr]=useState<string[]>(c?.data?.settings.approver_roles??[]),[planMode,setPlanMode]=useState<'off'|'required'>(c?.data?.settings.plan_mode??'required'),[planMin,setPlanMin]=useState(String(c?.data?.settings.plan_min??1)),[ws,setWs]=useState(c?.data?.settings.work_start??'09:00'),[we,setWe]=useState(c?.data?.settings.work_end??'17:00'),[grace,setGrace]=useState(String(c?.data?.settings.grace_min??10)),{roles}=useZarn(),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
  async function save(){
   const h=Number(hours);if(!(h>=1&&h<=24)){setMsg('Hours per day must be between 1 and 24.');return;}
-  setBusy(true);setMsg('');const d=await c?.call({action:'settings',location_mode:mode,away_mode:away,day_hours:h});if(d)await c?.call({action:'approvers',role_ids:appr});setBusy(false);setMsg(d?'Saved.':c?.err||'Could not save.');
+  const pm=Number(planMin),g=Number(grace);
+  if(!(Number.isInteger(pm)&&pm>=1&&pm<=20)){setMsg('Tasks to plan must be a whole number from 1 to 20.');return;}
+  if(!(Number.isInteger(g)&&g>=0&&g<=180)){setMsg('Grace must be a whole number of minutes from 0 to 180.');return;}
+  if(!ws||!we||we<=ws){setMsg('The work end time has to be after the start time.');return;}
+  setBusy(true);setMsg('');const d=await c?.call({action:'settings',location_mode:mode,away_mode:away,day_hours:h,plan_mode:planMode,plan_min:pm,work_start:ws,work_end:we,grace_min:g});if(d)await c?.call({action:'approvers',role_ids:appr});setBusy(false);setMsg(d?'Saved.':c?.err||'Could not save.');
  }
  return <div className="zck-settings">
+  <fieldset><legend>Plan the day</legend>
+   <label className="zck-opt"><input type="radio" name="plan" checked={planMode==='required'} onChange={()=>setPlanMode('required')}/><span><b>Required</b><small>Before the day’s first clock-in, people pick or add the tasks they will work on. At clock-out they must say which were done, moved or not done (with a reason). This feeds Performance.</small></span></label>
+   <label className="zck-opt"><input type="radio" name="plan" checked={planMode==='off'} onChange={()=>setPlanMode('off')}/><span><b>Off</b><small>Clock in straight away. The wrap-up at clock-out can be skipped.</small></span></label>
+   {planMode==='required'&&<label className="zn-label">Fewest tasks to plan<input className="zn-input" inputMode="numeric" value={planMin} onChange={e=>setPlanMin(e.target.value)}/></label>}
+  </fieldset>
+  <fieldset><legend>Work time</legend>
+   <small className="zck-muted">The day’s first clock-in is marked early, on time or late against the start time. Clocking out before the end time shows as left early.</small>
+   <div className="zck-worktime">
+    <label className="zn-label">Start<input type="time" className="zn-input" value={ws} onChange={e=>setWs(e.target.value)}/></label>
+    <label className="zn-label">End<input type="time" className="zn-input" value={we} onChange={e=>setWe(e.target.value)}/></label>
+    <label className="zn-label">Grace (minutes)<input className="zn-input" inputMode="numeric" value={grace} onChange={e=>setGrace(e.target.value)}/></label>
+   </div>
+  </fieldset>
   <fieldset><legend>Location</legend>
    <label className="zck-opt"><input type="radio" name="loc" checked={mode==='off'} onChange={()=>setMode('off')}/><span><b>Off</b><small>No location is asked for or saved.</small></span></label>
    <label className="zck-opt"><input type="radio" name="loc" checked={mode==='record'} onChange={()=>setMode('record')}/><span><b>Record where people clock in and out</b><small>The phone asks for permission at the moment of clocking in or out, and the place is saved with that entry. Nothing is tracked in between. If someone says no, they can still clock in and it shows as “location not shared”. Tell staff in writing that this is collected.</small></span></label>
@@ -162,7 +182,7 @@ function Settings(){
    <label className="zck-opt"><input type="radio" name="away" checked={away==='pause'} onChange={()=>setAway('pause')}/><span><b>Count time only while ZARN is open</b><small>The clock pauses while the app is closed or the phone is locked, and carries on when the person is back. The gap shows as “away” on their entry. Someone working on a locked phone or in another app will see their time run short.</small></span></label>
    <label className="zck-opt"><input type="radio" name="away" checked={away==='off'} onChange={()=>setAway('off')}/><span><b>Count everything between clock in and clock out</b><small>The usual way: the clock keeps running whether or not the app is open.</small></span></label>
   </fieldset>
-  <label className="zn-label">Hours in a normal day (everyone, unless set for a person on the Team tab)<input className="zn-input" inputMode="decimal" value={hours} onChange={e=>setHours(e.target.value)}/><small className="zck-muted">Only used for the “of 8h” progress bar. Nobody is marked late.</small></label>
+  <label className="zn-label">Hours in a normal day (everyone, unless set for a person on the Team tab)<input className="zn-input" inputMode="decimal" value={hours} onChange={e=>setHours(e.target.value)}/><small className="zck-muted">Only used for the “of 8h” progress bar. Lateness comes from the work time above.</small></label>
   <div><button type="button" className="zn-btn is-primary" disabled={busy} onClick={()=>void save()}>{busy?'Saving…':'Save settings'}</button>{msg&&<span className="zck-muted"> {msg}</span>}</div>
  </div>;
 }

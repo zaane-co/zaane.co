@@ -1,6 +1,7 @@
 import {serviceClient} from '@/lib/supabase/server';
 import {zarnMember} from '@/lib/zarn-server';
 import {lagosToday} from '@/lib/zarn-care';
+import {dayKey,type PlanItem,type Wrap} from '@/lib/zarn-clock';
 // Performance: what each team member did in a period. Admins only. Read with the service key and summed here,
 // so the page gets one small result per person instead of raw rows.
 const fail=(error:string,status=400)=>Response.json({error},{status});
@@ -25,6 +26,11 @@ async function run(request:Request){
  const since=period==='month'?new Date(`${today.slice(0,7)}-01T00:00:00+01:00`).toISOString():new Date(Date.now()-Number(period)*864e5).toISOString();
  const svc=serviceClient();
 
+ const [entries,graceRow]=await Promise.all([
+  all<{user_id:string;clock_in:string;clock_out:string|null;plan:PlanItem[]|null;wrapup:Wrap[]|null;start_diff_min:number|null;end_diff_min:number|null}>(s=>s.from('zarn_time_entries').select('id,user_id,clock_in,clock_out,plan,wrapup,start_diff_min,end_diff_min').gte('clock_in',since).order('id'),svc),
+  svc.from('zarn_time_settings').select('*').eq('id',true).maybeSingle(),
+ ]);
+ const grace=Number(graceRow.data?.grace_min??10);
  const [members,assign,projects,projMembers,docs,versions,files,callRows,created,meetRuns,meetPeople]=await Promise.all([
   all<{user_id:string;display_name:string;title:string;last_seen_at:string|null;deactivated_at:string|null;account_type:string}>(s=>s.from('zarn_members').select('user_id,display_name,title,last_seen_at,deactivated_at,account_type').order('user_id'),svc),
   all<{user_id:string;auto:boolean;task:Task|null}>(s=>s.from('zarn_task_assignees').select('user_id,auto,task:zarn_tasks(id,title,status,due_at,updated_at,created_at,project_id,created_by,completed_at)').order('task_id').order('user_id'),svc),
@@ -69,6 +75,13 @@ async function run(request:Request){
    activity:{messages:msgCounts[i],calls:calls.length,callMinutes:callMin},
    meetings:(()=>{const mine=new Set(meetPeople.filter(x=>x.user_id===m.user_id).map(x=>x.meeting_id)),runs=meetRuns.filter(r=>r.meeting&&(mine.has(r.meeting_id)||r.meeting.organizer_id===m.user_id));
     return {count:runs.length,hosted:runs.filter(r=>r.meeting!.organizer_id===m.user_id).length,minutes:runs.reduce((s,r)=>s+r.meeting!.duration_min,0)};})(),
+   time:(()=>{const es=entries.filter(e=>e.user_id===m.user_id),arr=es.filter(e=>e.start_diff_min!=null).map(e=>e.start_diff_min!),late=arr.filter(d=>d>grace);
+    // the day's last clock-out decides whether they left early
+    const lastOut=new Map<string,{at:string;diff:number|null}>();for(const e of es)if(e.clock_out){const k=dayKey(e.clock_in),o=lastOut.get(k);if(!o||e.clock_out>o.at)lastOut.set(k,{at:e.clock_out,diff:e.end_diff_min});}
+    const plannedIds=new Set(es.flatMap(e=>(e.plan??[]).map(p=>p.task_id))),wraps=es.flatMap(e=>e.wrapup??[]).filter(w=>w.planned&&w.task_id&&plannedIds.has(w.task_id));
+    return {days:new Set(es.map(e=>dayKey(e.clock_in))).size,onTime:arr.filter(d=>d>=0&&d<=grace).length,early:arr.filter(d=>d<0).length,late:late.length,
+     avgLate:late.length?Math.round(late.reduce((a,b)=>a+b,0)/late.length):0,leftEarly:[...lastOut.values()].filter(o=>(o.diff??0)>0).length,
+     planned:plannedIds.size,done:wraps.filter(w=>w.action==='done').length,moved:wraps.filter(w=>w.action==='moved').length,notDone:wraps.filter(w=>w.action==='not_done').length};})(),
    doneList:done.slice(0,12).map(t=>({id:t.id,title:t.title,project:name(t.project_id),at:doneAt(t),late:!!t.due_at&&lagosDay(doneAt(t))>t.due_at})),
    overdueList:overdue.slice(0,12).map(t=>({id:t.id,title:t.title,project:name(t.project_id),due:t.due_at!})),
   };

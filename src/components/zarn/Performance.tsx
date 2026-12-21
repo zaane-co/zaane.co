@@ -2,7 +2,7 @@
 import {createContext,useContext,useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
-import {Gauge,CheckCircle2,AlertTriangle,MessageSquare,Phone,FileText,Search,ArrowDown,ArrowUp,ListChecks,FolderKanban,Activity,CalendarDays,ArrowLeft,UserRound} from 'lucide-react';
+import {Gauge,CheckCircle2,AlertTriangle,MessageSquare,Phone,FileText,Search,ArrowDown,ArrowUp,ListChecks,FolderKanban,Activity,CalendarDays,ArrowLeft,UserRound,Clock} from 'lucide-react';
 import {useZarn} from './ZarnProvider';
 import {Avatar} from './format';
 import {fmtDay} from '@/lib/zarn-care';
@@ -13,10 +13,11 @@ export type Person={user_id:string;name:string;title:string;last_seen_at:string|
  work:{docs:number;sheets:number;forms:number;edits:number;files:number};
  activity:{messages:number;calls:number;callMinutes:number};
  meetings:{count:number;hosted:number;minutes:number};
+ time:{days:number;onTime:number;early:number;late:number;avgLate:number;leftEarly:number;planned:number;done:number;moved:number;notDone:number};
  doneList:{id:string;title:string;project:string;at:string;late:boolean}[];overdueList:{id:string;title:string;project:string;due:string}[]};
 // Team totals come from the server, which counts each task once however many people share it and leaves out people who only oversee.
 export type Team={done:number;open:number;inProgress:number;overdue:number;onTime:number;late:number};
-export type View='overview'|'tasks'|'projects'|'work'|'activity'|'meetings';
+export type View='overview'|'tasks'|'projects'|'work'|'activity'|'meetings'|'attendance';
 const periods=[['7','7 days'],['30','30 days'],['90','90 days'],['month','This month']] as const;
 type Col={key:string;label:string;val:(p:Person)=>number;tip:string;show?:(p:Person)=>string;tone?:(p:Person)=>string};
 const onTime=(p:Person)=>p.tasks.onTime+p.tasks.late?Math.round(p.tasks.onTime/(p.tasks.onTime+p.tasks.late)*100):-1;
@@ -44,10 +45,19 @@ const C={
  meets:{key:'meets',label:'Meetings',val:(p:Person)=>p.meetings.count,tip:'Meetings they were invited to that took place'},
  hosted:{key:'hosted',label:'Hosted',val:(p:Person)=>p.meetings.hosted,tip:'Meetings they set up'},
  meettime:{key:'meettime',label:'Meeting time',val:(p:Person)=>p.meetings.minutes,tip:'Scheduled minutes of those meetings',show:(p:Person)=>mins(p.meetings.minutes)},
+ days:{key:'days',label:'Days',val:(p:Person)=>p.time.days,tip:'Days they clocked in'},
+ arrOn:{key:'arrOn',label:'On time',val:(p:Person)=>p.time.onTime+p.time.early,tip:'Days they clocked in by the start time (plus grace)',tone:(p:Person)=>p.time.onTime+p.time.early?'zpf-good':''},
+ arrLate:{key:'arrLate',label:'Late',val:(p:Person)=>p.time.late,tip:'Days their first clock-in was after the start time plus grace',tone:(p:Person)=>p.time.late?'zpf-bad':''},
+ avgLate:{key:'avgLate',label:'Avg. late',val:(p:Person)=>p.time.avgLate,tip:'Average minutes late, on the days they were late',show:(p:Person)=>p.time.late?mins(p.time.avgLate):'–'},
+ leftEarly:{key:'leftEarly',label:'Left early',val:(p:Person)=>p.time.leftEarly,tip:'Days they clocked out before the end time',tone:(p:Person)=>p.time.leftEarly?'zpf-bad':''},
+ planned:{key:'planned',label:'Planned',val:(p:Person)=>p.time.planned,tip:'Tasks they planned at clock-in'},
+ kept:{key:'kept',label:'Plan kept',val:(p:Person)=>p.time.planned?Math.round(p.time.done/p.time.planned*100):-1,tip:'Share of planned tasks they marked done at clock-out',show:(p:Person)=>p.time.planned?`${Math.round(p.time.done/p.time.planned*100)}%`:'–'},
+ notDone:{key:'notDone',label:'Not done',val:(p:Person)=>p.time.notDone+p.time.moved,tip:'Planned tasks moved or not done',tone:(p:Person)=>p.time.notDone+p.time.moved?'zpf-bad':''},
  calltime:{key:'calltime',label:'Call time',val:(p:Person)=>p.activity.callMinutes,tip:'Minutes in calls',show:(p:Person)=>mins(p.activity.callMinutes)},
 } satisfies Record<string,Col>;
 const viewCols:Record<Exclude<View,'projects'>,Col[]>={
  meetings:[C.meets,C.hosted,C.meettime],
+ attendance:[C.days,C.arrOn,C.arrLate,C.avgLate,C.leftEarly,C.planned,C.kept,C.notDone],
  overview:[C.done,C.open,C.overdue,C.ontime,C.projects,C.output,C.messages,C.calltime],
  tasks:[C.done,C.open,C.prog,C.review,C.overdue,C.ontime,C.created],
  work:[C.output,C.docs,C.sheets,C.forms,C.edits,C.files],
@@ -55,6 +65,7 @@ const viewCols:Record<Exclude<View,'projects'>,Col[]>={
 };
 const heads:Record<View,{icon:React.ReactNode;title:string;sub:string}>={
  overview:{icon:<Gauge size={20}/>,title:'Performance',sub:'What each person got done: tasks, projects, work and activity. Only admins see this.'},
+ attendance:{icon:<Clock size={20}/>,title:'Attendance',sub:'Who clocked in on time, who was late, and how much of their day plan they finished.'},
  tasks:{icon:<ListChecks size={20}/>,title:'Tasks',sub:'Who finished what, what’s open, and what’s late.'},
  projects:{icon:<FolderKanban size={20}/>,title:'Projects',sub:'Progress on each active project and who is moving it.'},
  work:{icon:<FileText size={20}/>,title:'Work',sub:'Docs, sheets, forms and files each person made.'},
@@ -102,6 +113,8 @@ export default function Performance({view}:{view:View}){
    <S key="c" icon={<FileText size={14}/>} label="Forms" value={v(sum(p=>p.work.forms))} sub={span}/>,<S key="d" icon={<FileText size={14}/>} label="Files" value={v(sum(p=>p.work.files))} sub="uploaded to Drive"/>],
   meetings:[<S key="a" icon={<CalendarDays size={14}/>} label="Meetings held" value={v(sum(p=>p.meetings.hosted))} sub={span}/>,<S key="b" icon={<CalendarDays size={14}/>} label="Meeting time" value={v(mins(sum(p=>p.meetings.minutes)))} sub="scheduled, across everyone invited"/>,
    <S key="c" icon={<CalendarDays size={14}/>} label="Invites" value={v(sum(p=>p.meetings.count))} sub="people invited to meetings held"/>],
+  attendance:(()=>{const on=sum(p=>p.time.onTime+p.time.early),lt=sum(p=>p.time.late),pl=sum(p=>p.time.planned),dn=sum(p=>p.time.done);return [<S key="a" icon={<Clock size={14}/>} label="On time" value={v(on+lt?`${Math.round(on/(on+lt)*100)}%`:'–')} sub={`${v(on)} of ${v(on+lt)} days`}/>,<S key="b" icon={<AlertTriangle size={14}/>} label="Late days" bad={!!lt} value={v(lt)} sub={span}/>,
+   <S key="c" icon={<ListChecks size={14}/>} label="Plan kept" value={v(pl?`${Math.round(dn/pl*100)}%`:'–')} sub={`${v(dn)} of ${v(pl)} planned tasks done`}/>,<S key="d" icon={<AlertTriangle size={14}/>} label="Left early" bad={!!sum(p=>p.time.leftEarly)} value={v(sum(p=>p.time.leftEarly))} sub="days"/>];})(),
   activity:[<S key="a" icon={<MessageSquare size={14}/>} label="Messages" value={v(sum(p=>p.activity.messages).toLocaleString())} sub={span}/>,<S key="b" icon={<Phone size={14}/>} label="Calls joined" value={v(sum(p=>p.activity.calls))} sub={span}/>,
    <S key="c" icon={<Phone size={14}/>} label="Call time" value={v(mins(sum(p=>p.activity.callMinutes)))} sub={span}/>],
  };

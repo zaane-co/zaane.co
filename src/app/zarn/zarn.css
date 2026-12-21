@@ -4489,3 +4489,17 @@ a.zno-chip:hover{background:var(--z-hover)}
 .zck-wrap{flex-basis:100%;margin:2px 0 0;font-size:12px;color:var(--z-muted)}
 .zck-wrapup{list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:12px}.zck-wrapup li{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--z-border);border-radius:12px}.zck-wrapup small{color:var(--z-muted);font-size:12px}
 .zck-seg{display:flex;flex-wrap:wrap;gap:6px}.zck-seg button{padding:6px 12px;border:1px solid var(--z-border);border-radius:99px;background:transparent;color:var(--z-fg);font-size:12.5px;cursor:pointer}.zck-seg button.is-on{background:var(--z-accent);border-color:var(--z-accent);color:#fff}
+
+/* Clock: plan your day (clock in) and arrival tags */
+.zck-plan-h{margin:14px 0 6px;font-size:12.5px;font-weight:700;color:var(--z-muted);text-transform:uppercase;letter-spacing:.04em}
+.zck-plan{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:38vh;overflow-y:auto}
+.zck-plan li{padding:9px 12px;border:1px solid var(--z-border);border-radius:12px}
+.zck-plan small{display:block;font-size:12px;color:var(--z-muted)}.zck-plan small.zck-overdue{color:#dc2626}
+.zck-plan-add{display:flex;gap:8px}.zck-plan-add .zn-input{flex:1;min-width:0}
+.zck-plan-new{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.zck-plan-new li{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 12px;border:1px solid var(--z-border);border-radius:12px;font-size:13.5px}.zck-plan-new li span{flex:1;min-width:0}
+.zck-plan-x{display:grid;place-items:center;width:26px;height:26px;border:0;border-radius:8px;background:transparent;color:var(--z-muted);cursor:pointer}.zck-plan-x:hover{background:var(--z-hover);color:var(--z-fg)}
+.zck-wrap-done{display:flex;gap:6px;align-items:flex-start}.zck-wrap-done svg{flex:none;margin-top:2px;color:#16a34a}
+.zck-tag{display:inline-flex;align-items:center;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:600;color:#fff;background:#52525b}
+.zck-tag.is-on_time{background:#16a34a}.zck-tag.is-early{background:#2563eb}.zck-tag.is-late{background:#dc2626}.zck-tag.is-left{background:#d97706}
+.zck-worktime{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}@media (max-width:520px){.zck-worktime{grid-template-columns:1fr 1fr}}
