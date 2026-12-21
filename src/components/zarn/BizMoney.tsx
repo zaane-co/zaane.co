@@ -3,7 +3,7 @@ import {useCallback,useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
 import {ArrowDownLeft,ArrowUpRight,Download,FileText,Paperclip,Pencil,Plus,Receipt,Trash2,Wallet} from 'lucide-react';
 import {money,currencies} from '@/lib/crm';
-import {inCategories,outCategories,sumBy,monthKey,monthName,csv,type Entry} from '@/lib/biz';
+import {inCategories,outCategories,sumBy,monthKey,monthName,csv,type Bill,type Entry} from '@/lib/biz';
 import {lagosToday,fmtDay} from '@/lib/zarn-care';
 import {catNames,TRANSFER,type Book,type Category} from '@/lib/fin';
 import {Modal} from './Dialogs';
@@ -85,10 +85,18 @@ export function EntryDialog({entry,direction:d0,contacts,receipt,onClose,onDone,
  const [direction,setDirection]=useState(d0),[title,setTitle]=useState(entry?.title??''),[amount,setAmount]=useState(entry?String(entry.amount):''),[cur0,setCurrency]=useState(entry?.currency??'NGN');
  const [paid,setPaid]=useState(entry?.paid_on??lagosToday()),[category,setCategory]=useState(entry?.category??''),[vendor,setVendor]=useState(entry?.vendor??''),[contact,setContact]=useState(entry?.contact_id??''),[note,setNote]=useState(entry?.note??'');
  const [file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(false),[err,setErr]=useState('');
+ // Paying a bill: picking one fills the form, and saving records it on the bill (a repeating bill moves to its next date).
+ const [bills,setBills]=useState<Bill[]>([]),[billId,setBillId]=useState('');
+ useEffect(()=>{if(entry)return;void bizApi<{bills:Bill[]}>({action:'bills'}).then(d=>setBills((d.bills??[]).filter(b=>b.due_on))).catch(()=>{});},[entry]);
  const open=books.filter(b=>!b.archived_at||b.id===entry?.book_id);
  const [bookId,setBookId]=useState(entry?.book_id??b0??open.find(b=>b.currency===(entry?.currency??'NGN'))?.id??open[0]?.id??''),[tax,setTax]=useState(entry?.tax_amount?String(entry.tax_amount):'');
  const pickBook=(v:string)=>{setBookId(v);const b=books.find(x=>x.id===v);if(b)setCurrency(b.currency);};
  const cats=catNames(categories,direction).filter(c=>c!==TRANSFER);
+ function pickBill(id:string){
+  setBillId(id);const b=bills.find(x=>x.id===id);if(!b)return;
+  setTitle(b.title);setAmount(String(b.amount));setVendor(b.vendor);setCategory(b.category);setCurrency(b.currency);
+  const bk=open.find(x=>x.id===bookId&&x.currency===b.currency)??open.find(x=>x.currency===b.currency);if(bk)setBookId(bk.id);
+ }
  void inCategories;void outCategories;
  async function save(e:React.FormEvent){e.preventDefault();setErr('');const n=Number(amount.replace(/,/g,''));
   if(!title.trim())return setErr('Say what it was for.');if(!(n>0))return setErr('Enter the amount.');setBusy(true);
@@ -96,13 +104,18 @@ export function EntryDialog({entry,direction:d0,contacts,receipt,onClose,onDone,
    const t=Number(tax.replace(/,/g,''))||0;if(t>n)throw new Error('The tax can’t be more than the amount.');
    const currency=books.find(b=>b.id===bookId)?.currency??cur0;
    if(entry)await bizApi({action:'entry_update',id:entry.id,title,amount:n,currency,paid_on:paid,category,vendor,note,...(books.length?{book_id:bookId||null,tax_amount:t}:{})});
+   else if(billId&&direction==='out'){const f=new FormData();Object.entries({kind:'pay_bill',bill_id:billId,amount:String(n),paid_on:paid,note,book_id:bookId,tax_amount:String(t)}).forEach(([k,v])=>f.append(k,v));if(file)f.append('file',file);
+    const r=await fetch('/api/zarn/biz/file',{method:'POST',body:f});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Could not save.');}
    else{const f=new FormData();Object.entries({direction,title,amount:String(n),currency,paid_on:paid,category,vendor,note,contact_id:contact,book_id:bookId,tax_amount:String(t)}).forEach(([k,v])=>f.append(k,v));if(file)f.append('file',file);
     const r=await fetch('/api/zarn/biz/file',{method:'POST',body:f});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Could not save.');}
    onDone();
   }catch(x){setErr((x as Error).message);setBusy(false);}}
  return <Modal title={entry?'Edit entry':receipt?'Add a receipt':direction==='in'?'Money in':'Money out'} onClose={onClose}>
   <form className="zn-modal-body" onSubmit={save}>
-   {!entry&&<div className="zb-seg"><button type="button" className={direction==='out'?'is-on':''} onClick={()=>{setDirection('out');setCategory('');}}><ArrowUpRight size={15}/>We paid</button><button type="button" className={direction==='in'?'is-on':''} onClick={()=>{setDirection('in');setCategory('');}}><ArrowDownLeft size={15}/>We were paid</button></div>}
+   {!entry&&<div className="zb-seg"><button type="button" className={direction==='out'?'is-on':''} onClick={()=>{setDirection('out');setCategory('');}}><ArrowUpRight size={15}/>We paid</button><button type="button" className={direction==='in'?'is-on':''} onClick={()=>{setDirection('in');setCategory('');setBillId('');}}><ArrowDownLeft size={15}/>We were paid</button></div>}
+   {!entry&&direction==='out'&&bills.length>0&&<label className="zn-label">For a bill <small>optional</small><select className="zn-input" value={billId} onChange={e=>pickBill(e.target.value)}>
+    <option value="">Not a bill</option>{bills.map(b=><option key={b.id} value={b.id}>{b.title} · {money(Number(b.amount),b.currency)} · due {fmtDay(b.due_on!)}</option>)}</select>
+    {billId&&<small className="zb-bill-note">Saving marks this bill as paid{bills.find(b=>b.id===billId)?.repeat!=='none'?' and moves it to its next due date':''}.</small>}</label>}
    <label className="zn-label">What for<input className="zn-input" value={title} maxLength={160} onChange={e=>setTitle(e.target.value)} placeholder={direction==='in'?'e.g. Website deposit':'e.g. Figma subscription'} autoFocus/></label>
    <div className="zn-form-row"><label className="zn-label">Amount<input className="zn-input" inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0"/></label>
     {open.length?<label className="zn-label">Book<select className="zn-input" value={bookId} onChange={e=>pickBook(e.target.value)}>{open.map(b=><option key={b.id} value={b.id}>{b.name} · {b.currency}</option>)}</select></label>
