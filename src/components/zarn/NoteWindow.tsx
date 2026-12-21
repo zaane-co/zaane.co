@@ -162,7 +162,12 @@ export default function NoteWindow(){
   // Quick capture: N, or paste, anywhere outside a text field or dialog. Pasted text becomes the body of a new note.
   const free=(e:Event)=>{const t=e.target as HTMLElement|null;return hot.current.ok&&!document.querySelector('.zn-modal-scrim')&&!(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));};
   const key=(e:KeyboardEvent)=>{if(e.key.toLowerCase()==='n'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&!e.repeat&&free(e)){e.preventDefault();void act.current({});}};
-  const paste=(e:ClipboardEvent)=>{const t=e.clipboardData?.getData('text/plain')??'';if(!t.trim()||!free(e))return;e.preventDefault();void act.current({initial:'\n'+t.slice(0,7989)});};
+  const paste=(e:ClipboardEvent)=>{const t=e.clipboardData?.getData('text/plain')??'';if(!t.trim()||!free(e))return;e.preventDefault();
+   // With a document open, a paste belongs in the document (phones often lose the cursor), not in a new note.
+   const doc=document.querySelector<HTMLElement&{editor?:{chain:()=>{focus:(p?:string)=>{insertContent:(c:string)=>{run:()=>boolean}}}}}>('.ProseMirror[contenteditable="true"]');
+   if(doc?.editor){const html=e.clipboardData?.getData('text/html')??'',esc=(x:string)=>x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    doc.editor.chain().focus('end').insertContent(html.trim()?html:t.split(/\n{2,}/).map(p=>`<p>${esc(p).replace(/\n/g,'<br>')}</p>`).join('')).run();return;}
+   void act.current({initial:'\n'+t.slice(0,7989)});};
   // Never leave the page with words that have not been saved.
   const leave=(e:BeforeUnloadEvent)=>{if(latest.current.trim()&&latest.current!==lastSaved.current)e.preventDefault();};
   window.addEventListener('zarn-note-open',openEv);window.addEventListener('keydown',key);window.addEventListener('paste',paste);window.addEventListener('beforeunload',leave);
