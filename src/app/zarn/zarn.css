@@ -4549,3 +4549,4 @@ input.zn-input[type=date]::-webkit-date-and-time-value,input.zn-input[type=time]
 .zn-label:has(>small)>:not(small){grid-column:1/-1}
 .zn-label:has(>small)>small{font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .zn-label>small.zb-bill-note{grid-column:1/-1;white-space:normal;color:var(--z-muted)}
+.ztx-card>.zn-note{padding:16px 14px}

@@ -59,6 +59,7 @@ export default function BizTransactions(){
    <div><small>Net</small><b>{sums(net)}</b><span>for the filters below</span></div>
    <div><small>Showing</small><b>{list.length.toLocaleString()}</b><span>of {(rows?.length??0).toLocaleString()} in total</span></div>
   </div>
+  <div className="zb-grid is-one">
   <section className="zn-card ztx-card">
    <div className="ztx-filters">
     <label className="zb-search ztx-search"><Search size={14}/><input value={q} onChange={e=>{setQ(e.target.value);setShown(PAGE);}} placeholder="Search description, payee, note, amount" aria-label="Search transactions"/></label>
@@ -89,5 +90,6 @@ export default function BizTransactions(){
     {list.length>shown&&<div className="ztx-more"><button type="button" className="zn-btn" onClick={()=>setShown(n=>n+PAGE)}>Show {Math.min(PAGE,list.length-shown)} more</button><small>{shown} of {list.length}</small></div>}
    </>}
   </section>
+  </div>
  </div></div>;
 }
