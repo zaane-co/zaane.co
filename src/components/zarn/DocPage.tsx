@@ -44,6 +44,7 @@ export default function DocPage({id}:{id:string}){
    if(!live)return;
    if((data as {kind?:string}|null)?.kind==='sheet'){router.replace(`/zarn/sheets/${id}`);return;}
    if((data as {kind?:string}|null)?.kind==='form'){router.replace(`/zarn/forms/${id}`);return;}
+   if((data as {kind?:string}|null)?.kind==='slides'){router.replace(`/zarn/slides/${id}`);return;}
    if(data)void db.from('zarn_drive_opens').upsert({user_id:me.user_id,kind:'doc',item_id:id,opened_at:new Date().toISOString()});setDoc((data as Doc|null)??null);setRole((r as Role|null)??null);
   })();
   return()=>{live=false;};

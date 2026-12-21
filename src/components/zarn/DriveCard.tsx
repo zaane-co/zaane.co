@@ -55,7 +55,7 @@ export default function DriveCard({url,target}:{url:string;target:{id?:string;to
  const crumbs=shared&&!isFolder?[]:info.path;
  const last=crumbs[crumbs.length-1];
  const where=isFolder?`${base.replace('v=shared','v=my')}&f=${d.id}`:last?`${base}&f=${last.id}`:base;
- const openHref=isFolder?where:`/zarn/${form?'forms':sheet?'sheets':'docs'}/${d.id}`;
+ const openHref=isFolder?where:`/zarn/${d.kind==='slides'?'slides':form?'forms':sheet?'sheets':'docs'}/${d.id}`;
  return <div className={`zn-dc${sheet?' is-sheet':''}${form?' is-form':''}${isFolder?' is-folder':''}`}>
   <span className="zn-dc-ic">{isFolder?<FolderOpen size={20}/>:form?<ClipboardList size={20}/>:sheet?<FileSpreadsheet size={20}/>:<FileText size={20}/>}</span>
   <div className="zn-dc-main">
