@@ -76,8 +76,11 @@ export default function ProjectBoard({id,leadId}:{id?:string;leadId?:string}){
  };
  const [formMembers,setFormMembers]=useState<string[]|null>(null),[templates,setTemplates]=useState<{save?:boolean}|null>(null);
 
+ // The task layout (list, kanban or timeline) stays as each person last left it, on this device.
+ // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the saved layout once, after hydration
+ useEffect(()=>{if(!multi||new URLSearchParams(window.location.search).get('view'))return;let v:string|null=null;try{v=localStorage.getItem('zarn_task_view');}catch{}if(v==='kanban'||v==='timeline')setView(v);},[multi]);
  useEffect(()=>{const v=new URLSearchParams(window.location.search).get('view');if(v==='kanban'||v==='timeline'||v==='list'||(mine&&v==='saved')||(!multi&&(v==='brief'||v==='chat'||v==='team'||v==='docs'||v==='vault'||v==='notes')))setView(v);},[mine,multi]);
- const pick=(v:View)=>{setView(v);window.history.replaceState(null,'',`?view=${v}`);requestAnimationFrame(()=>{const b=document.querySelector('.zp-body');if(b){b.scrollTop=0;b.scrollLeft=0;}const k=document.querySelector('.zp-kanban');if(k)k.scrollLeft=0;document.querySelector('.zp-tabs [aria-selected="true"]')?.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});});};
+ const pick=(v:View)=>{setView(v);if(v==='list'||v==='kanban'||v==='timeline')try{localStorage.setItem('zarn_task_view',v);}catch{}window.history.replaceState(null,'',`?view=${v}`);requestAnimationFrame(()=>{const b=document.querySelector('.zp-body');if(b){b.scrollTop=0;b.scrollLeft=0;}const k=document.querySelector('.zp-kanban');if(k)k.scrollLeft=0;document.querySelector('.zp-tabs [aria-selected="true"]')?.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});});};
  const everyone=useMemo(()=>team.filter(m=>!m.deactivated_at&&m.joined_at&&m.account_type==='member').map(m=>m.user_id),[team]);
 
  const load=useCallback(async()=>{
