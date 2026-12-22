@@ -4806,3 +4806,13 @@ html.zn-selecting .zn-tabbar{transform:translateY(110%);pointer-events:none}
 .zmr-lobby-side .zmr-join{align-self:stretch;width:100%;justify-content:center}
 .zmr-actions{display:flex;gap:10px;align-items:stretch}.zmr-actions>.zn-btn:first-child:not(.zmr-ic){flex:1;justify-content:center}
 .zmr-actions .zmr-ic{flex-shrink:0}.zmr-actions .zmr-perm{top:auto;bottom:calc(100% + 8px);right:0}
+
+.zmt-tabs{display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--z-line,#27272a)}
+.zmt-tabs button{padding:10px 14px;font-size:14px;font-weight:600;color:var(--z-muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.zmt-tabs button.is-on{color:var(--z-fg);border-color:#c40a3a}
+.zmt-hist{padding-bottom:30px}.zmt-hist-scope{padding:14px 20px 0}
+.zmt-hrow{display:block}.zmt-hbtn{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;width:100%;text-align:left;background:none;border:0;color:inherit;padding:0}
+.zmt-kind{margin-left:8px;padding:1px 8px;border-radius:99px;background:rgba(161,161,170,.15);color:var(--z-muted);font-size:11px;font-weight:600}
+.zmt-attend{list-style:none;margin:10px 0 0 62px;padding:10px 0 0;border-top:1px solid var(--z-line,#27272a);display:flex;flex-direction:column;gap:8px}
+.zmt-attend li{display:flex;align-items:center;gap:10px;font-size:13.5px}.zmt-attend small{margin-left:auto;color:var(--z-muted)}
+.zmt-hjoin{margin:10px 0 0 62px}.zmt-more-btn{display:block;margin:16px auto}

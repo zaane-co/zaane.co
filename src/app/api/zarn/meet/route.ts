@@ -13,6 +13,7 @@ const fail=(error:string,status=400)=>Response.json({error},{status});
 const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('room_new'),title:z.string().trim().min(1).max(200).default('Meeting')}),
  z.object({action:z.literal('room'),id}),
+ z.object({action:z.literal('history'),before:z.iso.datetime({offset:true}).optional(),everyone:z.boolean().default(false)}),
  z.object({action:z.literal('rooms'),ids:z.array(id).max(100).default([])}),
  z.object({action:z.literal('join'),id,mic:z.boolean(),cam:z.boolean()}),
  z.object({action:z.literal('push'),id,sdp,tracks:z.array(z.object({mid:z.string().max(10),name,kind:z.enum(['audio','video','screen'])})).min(1).max(4)}),
@@ -39,6 +40,36 @@ export async function POST(request:Request){
   }
   // The Meetings page: quick meetings I started, was invited to or joined in the last 14 days, and who is in each one right now.
   // "ids" are scheduled-meeting runs the page is showing, so they can be marked live too.
+  // Meeting history: every meeting that actually took place (someone joined), newest first, 30 at a time.
+  // Mine = I started it, was invited, or attended. Admins can switch to everyone's.
+  if(b.action==='history'){
+   if(b.everyone&&!me.zarnAdmin)return fail('Only admins can see everyone’s meetings.',403);
+   let rid:string[]|null=null;
+   if(!b.everyone){
+    const [a,i,pe]=await Promise.all([
+     db.from('zarn_meet_rooms').select('id').eq('created_by',me.user_id).order('created_at',{ascending:false}).limit(1000),
+     db.from('zarn_meet_invites').select('room_id').eq('user_id',me.user_id).limit(1000),
+     db.from('zarn_meet_peers').select('room_id').eq('user_id',me.user_id).limit(1000)]);
+    rid=[...new Set([...(a.data??[]).map(x=>x.id as string),...(i.data??[]).map(x=>x.room_id as string),...(pe.data??[]).map(x=>x.room_id as string)])];
+   }
+   if(rid&&!rid.length)return Response.json({meetings:[],more:false});
+   let q=db.from('zarn_meet_rooms').select('id,title,created_by,created_at,run_id').order('created_at',{ascending:false}).limit(31);
+   if(rid)q=q.in('id',rid);if(b.before)q=q.lt('created_at',b.before);
+   const {data:rs}=await q;
+   const page=(rs??[]).slice(0,30),more=(rs??[]).length>30,ids=page.map(r=>r.id as string);
+   const {data:calls}=ids.length?await db.from('zarn_calls').select('id').in('id',ids):{data:[]};
+   const isCall=new Set((calls??[]).map(c=>c.id as string));
+   const {data:pp}=ids.length?await db.from('zarn_meet_peers').select('room_id,user_id,joined_at,left_at,seen_at').in('room_id',ids):{data:[]};
+   const {data:inv}=ids.length?await db.from('zarn_meet_invites').select('room_id').in('room_id',ids):{data:[]};
+   const liveSince=Date.now()-LIVE_MS,by:Record<string,{user_id:string;joined_at:string;left_at:string|null;seen_at:string}[]>={},invN:Record<string,number>={};
+   for(const x of pp??[])(by[x.room_id as string]??=[]).push({user_id:x.user_id as string,joined_at:x.joined_at as string,left_at:(x.left_at??null) as string|null,seen_at:x.seen_at as string});for(const x of inv??[])invN[x.room_id as string]=(invN[x.room_id as string]??0)+1;
+   const meetings=page.filter(r=>!isCall.has(r.id as string)&&(by[r.id as string]?.length??0)>0).map(r=>{
+    const ps=by[r.id as string],end=(p:{left_at:string|null;seen_at:string})=>Date.parse(p.left_at??p.seen_at);
+    return {id:r.id,title:r.title,created_by:r.created_by,kind:r.run_id?'scheduled':'quick',started:new Date(Math.min(...ps.map(p=>Date.parse(p.joined_at as string)))).toISOString(),
+     ended:new Date(Math.max(...ps.map(end))).toISOString(),live:ps.some(p=>!p.left_at&&Date.parse(p.seen_at as string)>=liveSince),invited:invN[r.id as string]??0,created_at:r.created_at,
+     attendees:ps.map(p=>({user_id:p.user_id,joined_at:p.joined_at,left_at:p.left_at??p.seen_at})).sort((a,b2)=>String(a.joined_at).localeCompare(String(b2.joined_at)))};});
+   return Response.json({meetings,more,cursor:page.length?page[page.length-1].created_at:null});
+  }
   if(b.action==='rooms'){
    const since=new Date(Date.now()-14*86_400_000).toISOString();
    const [a,i,pe]=await Promise.all([

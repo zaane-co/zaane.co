@@ -10,6 +10,7 @@ import {useConfirm} from './ConfirmProvider';
 
 type M={id:string;title:string;agenda:string;organizer_id:string;starts_at:string;duration_min:number;repeat:string;repeat_until:string|null;cancelled_at:string|null;people:string[]};
 type Room={id:string;title:string;created_by:string|null;created_at:string;live:string[]};
+type Hist={id:string;title:string;created_by:string|null;kind:'scheduled'|'quick';started:string;ended:string;live:boolean;invited:number;created_at:string;attendees:{user_id:string;joined_at:string;left_at:string}[]};
 type Item={meeting_id:string;run_id:string|null;at:string;join:string|null;start:string|null;error:string|null;cancelled:boolean};
 const repeatLabel:Record<string,string>={none:'Does not repeat',daily:'Every day',weekdays:'Every weekday (Mon to Fri)',weekly:'Every week',biweekly:'Every 2 weeks',monthly:'Every month'};
 const TZ='Africa/Lagos';
@@ -22,7 +23,7 @@ async function api<T>(body:object){const r=await fetch('/api/zarn/meetings',{met
 export default function Meetings(){
  const {me,people}=useZarn(),confirm=useConfirm(),params=useSearchParams();
  const [data,setData]=useState<{meetings:M[];items:Item[]}|null>(null),[err,setErr]=useState(params.get('error')?'Zoho didn’t connect. Try again.':''),[code,setCode]=useState('');
- const [creating,setCreating]=useState(false),[showPast,setShowPast]=useState(false);
+ const [creating,setCreating]=useState(false),[showPast,setShowPast]=useState(false),[tab,setTab]=useState<'schedule'|'history'>('schedule');
  const load=useCallback(async()=>{try{setData(await api({action:'list'}));}catch(e){setErr((e as Error).message);setData({meetings:[],items:[]});}},[]);
  useEffect(()=>{void (async()=>{await load();})();},[load]);
  // Meet now: a room straight away, its link ready to share.
@@ -78,22 +79,53 @@ export default function Meetings(){
    <div className="zb-acts"><button type="button" className="zn-btn" disabled={starting} onClick={()=>setPicking(true)}><Video size={15}/>{starting?'Starting…':'Meet now'}</button>
    {picking&&<PeoplePicker title="Start a meeting with…" confirm="Start and invite" extra={<button type="button" className="zn-btn" onClick={()=>void startNow()}>Start without inviting</button>} onClose={()=>setPicking(false)} onPick={ids=>startNow(ids)}/>}
    <button type="button" className="zn-btn is-primary" onClick={()=>{setErr('');setCreating(true);}}><Plus size={15}/>New meeting</button></div></header>
+  <div className="zmt-tabs" role="tablist"><button type="button" role="tab" aria-selected={tab==='schedule'} className={tab==='schedule'?'is-on':''} onClick={()=>setTab('schedule')}>Schedule</button><button type="button" role="tab" aria-selected={tab==='history'} className={tab==='history'?'is-on':''} onClick={()=>setTab('history')}>History</button></div>
   {err&&<div className="zb-err zmt-errbar" role="alert">{err}{(code==='scope'||code==='connect')&&<a className="zn-btn" href={code==='scope'?'/api/zarn/zoho/connect?back=meetings':'/zarn/mail'}>{code==='scope'?'Reconnect Zoho':'Connect Zoho'}</a>}</div>}
-  {liveRooms.length>0&&<section className="zmt-day"><h3>Happening now</h3><ul>{liveRooms.map(r=>{const n=r.live.length,mineHost=r.created_by===me.user_id;
+  {tab==='history'&&<History/>}
+  {tab==='schedule'&&liveRooms.length>0&&<section className="zmt-day"><h3>Happening now</h3><ul>{liveRooms.map(r=>{const n=r.live.length,mineHost=r.created_by===me.user_id;
    return <li key={r.id} className={`zmt-row${n?' is-live':''}`}>
     <div className="zmt-time"><b>{time(r.created_at)}</b><small>{day(r.created_at).split(' ').slice(0,3).join(' ')}</small></div>
     <div className="zmt-main"><b>{r.title}{n>0&&<span className="zmt-live"><i/>Live · {n} in it</span>}</b><small>{mineHost?'You started it':`Started by ${people[r.created_by??'']?.display_name??'a teammate'}`}{n===0?' · Not running':''}</small></div>
     <div className="zmt-people">{r.live.slice(0,5).map(u=><Avatar key={u} m={people[u]} size={24}/>)}</div>
     <div className="zmt-acts"><Link className="zn-btn is-primary" href={`/zarn/meet/${r.id}`}><Video size={15}/>Join</Link></div></li>;})}</ul></section>}
-  {data===null?<p className="zn-note zmt-pad">Loading…</p>:!upcoming.length&&!past.length&&!liveRooms.length?<div className="zn-empty-state"><h2>No meetings yet</h2><p>Set one up and everyone you invite gets the link in their DMs, a push and email. Or press Meet now to start one straight away.</p>
+  {tab==='schedule'&&(data===null?<p className="zn-note zmt-pad">Loading…</p>:!upcoming.length&&!past.length&&!liveRooms.length?<div className="zn-empty-state"><h2>No meetings yet</h2><p>Set one up and everyone you invite gets the link in their DMs, a push and email. Or press Meet now to start one straight away.</p>
    <button type="button" className="zn-btn is-primary" onClick={()=>setCreating(true)}><Plus size={15}/>New meeting</button></div>:<>
    {upcoming.length?groups(upcoming).map(([d,list])=><section key={d} className="zmt-day"><h3>{d===day(new Date(now).toISOString())?`Today · ${d}`:d}</h3><ul>{list.map(i=>row(i))}</ul></section>)
     :<p className="zn-note zmt-pad">Nothing coming up.</p>}
    {past.length>0&&<section className="zmt-day"><button type="button" className="zmt-pasttoggle" onClick={()=>setShowPast(v=>!v)}>{showPast?'Hide':'Show'} past meetings ({past.length})</button>
     {showPast&&groups(past).map(([d,list])=><div key={d}><h3>{d}</h3><ul>{list.map(i=>row(i,true))}</ul></div>)}</section>}
-  </>}
+  </>)}
   {creating&&<NewMeeting onClose={()=>setCreating(false)} onDone={r=>{setCreating(false);if(r)fail(r);void load();if(!r)window.dispatchEvent(new CustomEvent('zarn-toast',{detail:'Meeting set up'}));}}/>}
  </div></div>;
+}
+
+// Every meeting that took place, newest first: when, how long, who started it and who came. Admins can switch to everyone's.
+const dur=(a:string,b:string)=>{const m=Math.max(1,Math.round((Date.parse(b)-Date.parse(a))/60_000));return m<60?`${m} min`:`${Math.floor(m/60)}h ${m%60?`${m%60}m`:''}`.trim();};
+function History(){
+ const {me,people}=useZarn();
+ const [list,setList]=useState<Hist[]>([]),[more,setMore]=useState(false),[cursor,setCursor]=useState<string|null>(null),[all,setAll]=useState(false),[busy,setBusy]=useState(true),[err,setErr]=useState(''),[open,setOpen]=useState<string|null>(null);
+ const load=useCallback(async(reset:boolean,before?:string|null)=>{setBusy(true);setErr('');
+  try{const r=await fetch('/api/zarn/meet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'history',everyone:all,...(before?{before}:{})})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Could not load the history.');
+   setList(v=>reset?d.meetings:[...v,...d.meetings]);setMore(!!d.more);setCursor(d.cursor??null);}
+  catch(e){setErr((e as Error).message);}finally{setBusy(false);}},[all]);
+ useEffect(()=>{void (async()=>{await load(true);})();},[load]);
+ const groups=new Map<string,Hist[]>();for(const m of list){const k=day(m.started);groups.set(k,[...(groups.get(k)??[]),m]);}
+ return <div className="zmt-hist">
+  {me.zarnAdmin&&<label className="zmr-policy zmt-hist-scope"><input type="checkbox" checked={all} onChange={e=>setAll(e.target.checked)}/>Show everyone’s meetings</label>}
+  {err&&<div className="zb-err zmt-errbar" role="alert">{err}</div>}
+  {!busy&&!list.length&&!err?<div className="zn-empty-state"><h2>No meeting history yet</h2><p>Meetings you start, are invited to or join will be listed here once they’ve happened.</p></div>
+   :[...groups.entries()].map(([d,items])=><section key={d} className="zmt-day"><h3>{d}</h3><ul>{items.map(m=>{const who=people[m.created_by??'']?.display_name??'a teammate',isOpen=open===m.id;
+    return <li key={m.id} className={`zmt-row zmt-hrow${m.live?' is-live':''}`}>
+     <button type="button" className="zmt-hbtn" aria-expanded={isOpen} onClick={()=>setOpen(isOpen?null:m.id)}>
+      <div className="zmt-time"><b>{time(m.started)}</b><small>{dur(m.started,m.ended)}</small></div>
+      <div className="zmt-main"><b>{m.title}{m.live&&<span className="zmt-live"><i/>Live</span>}<span className="zmt-kind">{m.kind==='scheduled'?'Scheduled':'Quick'}</span></b><small>{m.created_by===me.user_id?'You started it':`Started by ${who}`} · {m.attendees.length} attended{m.invited?` · ${m.invited} invited`:''}</small></div>
+      <div className="zmt-people">{m.attendees.slice(0,5).map(a=><Avatar key={a.user_id} m={people[a.user_id]} size={24}/>)}{m.attendees.length>5&&<em>+{m.attendees.length-5}</em>}</div></button>
+     {isOpen&&<ul className="zmt-attend">{m.attendees.map(a=><li key={a.user_id}><Avatar m={people[a.user_id]} size={22}/><span>{people[a.user_id]?.display_name??'Former member'}</span><small>{time(a.joined_at)} · {dur(a.joined_at,a.left_at)}</small></li>)}</ul>}
+     {isOpen&&m.live&&<Link className="zn-btn is-primary zmt-hjoin" href={`/zarn/meet/${m.id}`}><Video size={15}/>Join</Link>}
+    </li>;})}</ul></section>)}
+  {busy&&<p className="zn-note zmt-pad">Loading…</p>}
+  {more&&!busy&&<button type="button" className="zn-btn zmt-more-btn" onClick={()=>void load(false,cursor)}>Load more</button>}
+ </div>;
 }
 
 function NewMeeting({onClose,onDone}:{onClose:()=>void;onDone:(e?:Error&{code?:string})=>void}){
