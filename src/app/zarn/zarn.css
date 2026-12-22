@@ -4790,3 +4790,5 @@ html.zn-selecting .zn-tabbar{transform:translateY(110%);pointer-events:none}
 .zmt-row.is-live{box-shadow:inset 3px 0 0 #22c55e}
 
 .zmt-row.is-ended{opacity:.7}
+
+.zn-page:has(>.zmr-lobby-bar){position:relative}.zmr-lobby-bar{position:absolute;top:16px;left:16px;z-index:2}

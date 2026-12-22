@@ -167,9 +167,9 @@ export default function MeetRoom({id,minimized,onPhase}:{id:string;minimized?:bo
  }
  if(missing)return <div className="zn-page"><div className="zmr-center"><CalendarDays size={30}/><h2>This meeting isn’t available</h2><p>{err}</p><Link className="zn-btn" href="/zarn/meetings">Back to Meetings</Link></div></div>;
  if(phase==='left')return <div className="zn-page"><div className="zmr-center"><h2>You left {title||'the meeting'}</h2><div className="zmr-row"><button type="button" className="zn-btn is-primary" onClick={()=>{setPeers([]);setRemotes({});pulled.current.clear();mids.current.clear();setPhase('lobby');}}>Rejoin</button><Link className="zn-btn" href="/zarn/meetings">Meetings</Link></div></div></div>;
- if(phase!=='in')return <div className="zn-page"><div className="zmr-lobby">
+ if(phase!=='in')return <div className="zn-page"><div className="zmr-lobby-bar"><button type="button" className="zn-btn zmr-back" onClick={()=>{if(window.history.length>1)router.back();else router.push('/zarn/meetings');}}><ArrowLeft size={15}/>Back</button></div><div className="zmr-lobby">
   <div className="zmr-preview"><Tile peer={meP} stream={local} kind="cam" self mirror/></div>
-  <div className="zmr-lobby-side"><button type="button" className="zn-btn zmr-back" onClick={()=>{if(window.history.length>1)router.back();else router.push('/zarn/meetings');}}><ArrowLeft size={15}/>Back</button><h1>{title||'Meeting'}</h1><p>Check your camera and mic, then join.</p>
+  <div className="zmr-lobby-side"><h1>{title||'Meeting'}</h1><p>Check your camera and mic, then join.</p>
    {invitedUi}
    <div className="zmr-row"><button type="button" className={`zmr-btn${mic?'':' is-off'}`} aria-label={mic?'Mute':'Unmute'} onClick={()=>setMic(v=>!v)}>{mic?<Mic size={20}/>:<MicOff size={20}/>}</button>
     <button type="button" className={`zmr-btn${cam?'':' is-off'}`} aria-label={cam?'Camera off':'Camera on'} disabled={!local?.getVideoTracks().length} onClick={()=>setCam(v=>!v)}>{cam?<Video size={20}/>:<VideoOff size={20}/>}</button></div>
