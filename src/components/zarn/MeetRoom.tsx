@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
-import {Hand,Link2,Mic,UserPlus,MicOff,MonitorUp,MonitorX,PhoneOff,Users,Video,VideoOff,Loader2,CalendarDays,ArrowLeft} from 'lucide-react';
+import {Hand,Link2,Mic,UserPlus,MicOff,MonitorUp,MonitorX,PhoneOff,Users,Video,VideoOff,Loader2,CalendarDays,ArrowLeft,ShieldCheck,Check} from 'lucide-react';
 import {useZarn} from './ZarnProvider';
 import {PeoplePicker} from './Dialogs';
 import {Avatar} from './format';
@@ -41,16 +41,28 @@ export default function MeetRoom({id,minimized,onPhase}:{id:string;minimized?:bo
  const {me,people:byId}=useZarn();
  const [phase,setPhase]=useState<'lobby'|'joining'|'in'|'left'>('lobby'),[title,setTitle]=useState(''),[err,setErr]=useState(''),[missing,setMissing]=useState(false);
  const [mic,setMic]=useState(true),[cam,setCam]=useState(true),[hand,setHand]=useState(false),[sharing,setSharing]=useState(false),[people,setPeople]=useState(false),[copied,setCopied]=useState(false);
- const [mySid,setMySid]=useState(''),[adding,setAdding]=useState(false),[invited,setInvited]=useState<string[]>([]),[host,setHost]=useState(false),[open,setOpen]=useState(false);
+ const [mySid,setMySid]=useState(''),[adding,setAdding]=useState(false),[invited,setInvited]=useState<string[]>([]),[host,setHost]=useState(false),[open,setOpen]=useState(false),[inviters,setInviters]=useState<string[]>([]),[permOpen,setPermOpen]=useState(false);
  const invite=async(ids:string[])=>{const r=await api<{invited:number}>({action:'invite',id,user_ids:ids});setAdding(false);setInvited(v=>[...new Set([...v,...ids])]);window.dispatchEvent(new CustomEvent('zarn-toast',{detail:r.invited===1?'Invited 1 person':`Invited ${r.invited} people`}));};
  // Who was asked to this meeting, as a stack of faces (a green dot on the ones who are in it right now).
  const [peers,setPeers]=useState<Peer[]>([]),[remotes,setRemotes]=useState<Record<string,Remote>>({}),[speaking,setSpeaking]=useState<Set<string>>(new Set()),[local,setLocal]=useState<MediaStream|null>(null);
  const inNow=new Set(peers.map(p=>p.user_id)),shownInv=invited.filter(u=>byId[u]).slice(0,5);
  const invitedUi=shownInv.length?<div className="zmr-invited" title={invited.map(u=>byId[u]?.display_name).filter(Boolean).join(', ')}><span className="zmr-stack">{shownInv.map(u=><Avatar key={u} m={byId[u]} size={28} online={inNow.has(u)}/>)}{invited.length>shownInv.length&&<i className="zmr-more">+{invited.length-shownInv.length}</i>}</span><small>{invited.length} invited</small></div>:null;
  // Only the host can add people, unless they switched on "Let others add people" (and then only once you are in the meeting).
- const canAdd=host||(open&&phase==='in');
- const setPolicy=()=>{const next=!open;setOpen(next);void api({action:'settings',id,members_can_invite:next}).catch(e=>{setOpen(!next);window.dispatchEvent(new CustomEvent('zarn-toast',{detail:(e as Error).message}));});};
- const policyUi=host?<label className="zmr-policy"><input type="checkbox" checked={open} onChange={setPolicy}/>Let others add people</label>:null;
+ const hostRef=useRef(false);useEffect(()=>{hostRef.current=host;},[host]);
+ const canAdd=host||(phase==='in'&&(open||inviters.includes(me.user_id)));
+ // Host only: who may add people. Both switches take effect at once for the host and within a few seconds for everyone else.
+ const saveFail=(e:unknown)=>window.dispatchEvent(new CustomEvent('zarn-toast',{detail:(e as Error).message}));
+ const setPolicy=()=>{const next=!open;setOpen(next);void api({action:'settings',id,members_can_invite:next}).catch(e=>{setOpen(!next);saveFail(e);});};
+ const toggleInviter=(u:string)=>{const was=inviters,next=was.includes(u)?was.filter(x=>x!==u):[...was,u];setInviters(next);void api({action:'settings',id,inviters:next}).catch(e=>{setInviters(was);saveFail(e);});};
+ const permPeople=peers.filter(p=>p.user_id!==me.user_id);
+ const policyUi=host?<span className="zmr-permwrap"><button type="button" className={`zn-btn zmr-ic${open||inviters.length?' is-on':''}`} aria-label="Who can add people" title="Who can add people" onClick={()=>setPermOpen(v=>!v)}><ShieldCheck size={16}/></button>
+  {permOpen&&<><div className="zmr-perm-back" onClick={()=>setPermOpen(false)}/><div className="zmr-perm" role="dialog" aria-label="Who can add people">
+   <b>Who can add people</b>
+   <label className="zmr-policy"><input type="checkbox" checked={open} onChange={setPolicy}/>Everyone in the meeting</label>
+   <small>{open?'Anyone in the meeting can add people.':'Only you, plus anyone you pick below.'}</small>
+   {!open&&<ul>{permPeople.map(p=><li key={p.user_id}><label className="zmr-policy"><input type="checkbox" checked={inviters.includes(p.user_id)} onChange={()=>toggleInviter(p.user_id)}/>{p.name}</label></li>)}
+    {!permPeople.length&&<li><small>People appear here once they join.</small></li>}</ul>}
+  </div></>}</span>:null;
  const addUi=adding?<PeoplePicker title="Add people to this meeting" confirm="Invite" onClose={()=>setAdding(false)} onPick={invite}/>:null;
  const pc=useRef<RTCPeerConnection|null>(null),session=useRef(''),chain=useRef<Promise<unknown>>(Promise.resolve());
  const mids=useRef(new Map<string,{sessionId:string;name:string}>()),pulled=useRef(new Set<string>()),trackOwner=useRef(new Map<string,string>());
@@ -66,7 +78,7 @@ export default function MeetRoom({id,minimized,onPhase}:{id:string;minimized?:bo
  useEffect(()=>()=>{localRef.current?.getTracks().forEach(t=>t.stop());},[]);
  const run=useCallback(<T,>(fn:()=>Promise<T>)=>{const p=chain.current.then(fn,fn);chain.current=p.catch(()=>{});return p;},[]);
 
- useEffect(()=>{void api<{room:{title:string;call:boolean;invited?:string[];host?:boolean;open?:boolean}}>({action:'room',id}).then(d=>{setTitle(d.room.title);isCall.current=d.room.call;setInvited(d.room.invited??[]);setHost(!!d.room.host);setOpen(!!d.room.open);}).catch(e=>{setErr((e as Error).message);setMissing(true);});},[id]);
+ useEffect(()=>{void api<{room:{title:string;call:boolean;invited?:string[];host?:boolean;open?:boolean;inviters?:string[]}}>({action:'room',id}).then(d=>{setTitle(d.room.title);isCall.current=d.room.call;setInvited(d.room.invited??[]);setHost(!!d.room.host);setOpen(!!d.room.open);setInviters(d.room.inviters??[]);}).catch(e=>{setErr((e as Error).message);setMissing(true);});},[id]);
  // Camera and mic preview in the lobby.
  useEffect(()=>{if(phase!=='lobby')return;let stream:MediaStream|null=null,on=true;
   void navigator.mediaDevices?.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:{width:{ideal:640},height:{ideal:360},frameRate:{ideal:20,max:24}}})
@@ -113,7 +125,8 @@ export default function MeetRoom({id,minimized,onPhase}:{id:string;minimized?:bo
  // Heartbeat: say we're here, read who else is, and pull anything new.
  useEffect(()=>{if(phase!=='in')return;let on=true;
   const beat=async()=>{callApi('beat');try{const d=drop.current;drop.current=[];
-    const r=await api<{peers:Peer[]}>({action:'beat',id,...flags.current,...(d.length?{drop:d}:{})});if(!on)return;setPeers(r.peers);void pull(r.peers);
+    const r=await api<{peers:Peer[];open?:boolean;inviters?:string[]}>({action:'beat',id,...flags.current,...(d.length?{drop:d}:{})});if(!on)return;setPeers(r.peers);if(!hostRef.current){setOpen(!!r.open);setInviters(r.inviters??[]);} // the host's own changes show at once; everyone else picks them up on the next check-in
+    void pull(r.peers);
     const live=new Set(r.peers.map(p=>p.session_id));setRemotes(x=>Object.fromEntries(Object.entries(x).filter(([k])=>live.has(k))));}catch{}};
   void beat();const t=window.setInterval(()=>void beat(),BEAT_MS);
   // Browsers slow timers in a background tab: check in the moment the tab (or the connection) comes back.
@@ -186,7 +199,7 @@ export default function MeetRoom({id,minimized,onPhase}:{id:string;minimized?:bo
  return <div className="zn-page zmr">
   <header className="zmr-top"><div><b>{title}</b><small>{n} in the meeting</small></div>
    {invitedUi}
-   <div className="zmr-top-acts">{policyUi}{canAdd&&<button type="button" className="zn-btn" onClick={()=>setAdding(true)}><UserPlus size={15}/>Add people</button>}<button type="button" className="zn-btn" onClick={()=>{void navigator.clipboard.writeText(`${location.origin}/zarn/m/${id.slice(0,8)}`);setCopied(true);setTimeout(()=>setCopied(false),1800);}}><Link2 size={15}/>{copied?'Link copied':'Copy link'}</button></div></header>
+   <div className="zmr-top-acts">{policyUi}{canAdd&&<button type="button" className="zn-btn zmr-ic" aria-label="Add people" title="Add people" onClick={()=>setAdding(true)}><UserPlus size={16}/></button>}<button type="button" className="zn-btn zmr-ic" aria-label={copied?'Link copied':'Copy link'} title={copied?'Link copied':'Copy link'} onClick={()=>{void navigator.clipboard.writeText(`${location.origin}/zarn/m/${id.slice(0,8)}`);setCopied(true);setTimeout(()=>setCopied(false),1800);}}>{copied?<Check size={16}/>:<Link2 size={16}/>}</button></div></header>
   {addUi}
   <div className={`zmr-stage${screens.length?' has-screen':''}`}>
    {screens.length>0&&<div className="zmr-screen"><Tile peer={screens[0]} stream={remotes[screens[0].session_id]?.screen??null} kind="screen"/></div>}

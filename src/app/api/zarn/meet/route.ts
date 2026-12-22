@@ -20,7 +20,7 @@ const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('renegotiate'),id,sdp}),
  z.object({action:z.literal('beat'),id,mic:z.boolean(),cam:z.boolean(),hand:z.boolean(),drop:z.array(name).max(4).optional()}),
  z.object({action:z.literal('leave'),id}),
- z.object({action:z.literal('settings'),id,members_can_invite:z.boolean()}),
+ z.object({action:z.literal('settings'),id,members_can_invite:z.boolean().optional(),inviters:z.array(z.string().uuid()).max(50).optional()}),
  z.object({action:z.literal('invite'),id,user_ids:z.array(z.string().uuid()).min(1).max(50)}),
 ]);
 type Track={name:string;kind:'audio'|'video'|'screen'};
@@ -59,18 +59,22 @@ export async function POST(request:Request){
   const room=await roomOf(db,b.id);if(!room)return fail('This meeting doesn’t exist.',404);
   if(b.action==='room'){const {data:call}=await db.from('zarn_calls').select('id').eq('id',room.id).maybeSingle();
    const {data:inv}=await db.from('zarn_meet_invites').select('user_id').eq('room_id',room.id).order('created_at'); // empty until the invites table exists
-   return Response.json({room:{id:room.id,title:room.title,ended:!!room.ended_at,call:!!call,invited:(inv??[]).map(x=>x.user_id as string),host:room.created_by===me.user_id,open:!!room.members_can_invite}});}
+   return Response.json({room:{id:room.id,title:room.title,ended:!!room.ended_at,call:!!call,invited:(inv??[]).map(x=>x.user_id as string),host:room.created_by===me.user_id,open:!!room.members_can_invite,inviters:(room.inviters??[]) as string[]}});}
   // The host decides whether other people in the meeting may add people.
   if(b.action==='settings'){
    if(room.created_by!==me.user_id)return fail('Only the person who made this meeting can change that.',403);
-   const {error}=await db.from('zarn_meet_rooms').update({members_can_invite:b.members_can_invite}).eq('id',room.id);
+   const patch:{members_can_invite?:boolean;inviters?:string[]}={};
+   if(b.members_can_invite!==undefined)patch.members_can_invite=b.members_can_invite;
+   if(b.inviters)patch.inviters=[...new Set(b.inviters)].filter(u=>u!==room.created_by);
+   if(!Object.keys(patch).length)return fail('Nothing to change.');
+   const {error}=await db.from('zarn_meet_rooms').update(patch).eq('id',room.id);
    return error?fail('Could not save that setting.',500):Response.json({ok:true});
   }
   const {data:mine}=await db.from('zarn_meet_peers').select('session_id,tracks').eq('room_id',room.id).eq('user_id',me.user_id).maybeSingle();
   // Add people to the meeting right now: each gets a message with the link from you, and a notification on their devices.
   if(b.action==='invite'){
    const host=room.created_by===me.user_id;
-   if(!host&&!(room.members_can_invite&&mine))return fail(mine?'Only the person who made this meeting can add people.':'Join the meeting first.',403);
+   if(!host&&!(mine&&(room.members_can_invite||((room.inviters??[]) as string[]).includes(me.user_id))))return fail(mine?'Only the person who made this meeting can add people.':'Join the meeting first.',403);
    // Skip people who are already in the room right now, so nobody is pinged for a meeting they are in.
    const {data:live}=await db.from('zarn_meet_peers').select('user_id').eq('room_id',room.id).is('left_at',null).gte('seen_at',new Date(Date.now()-LIVE_MS).toISOString());
    const inRoom=new Set((live??[]).map(x=>x.user_id as string));
@@ -119,7 +123,7 @@ export async function POST(request:Request){
    const ids=(peers??[]).map(x=>x.user_id);
    const {data:people}=ids.length?await db.from('zarn_members').select('user_id,display_name,avatar_url').in('user_id',ids):{data:[]};
    const nm=new Map((people??[]).map(x=>[x.user_id,x]));
-   return Response.json({peers:(peers??[]).map(x=>({...x,name:nm.get(x.user_id)?.display_name??'Someone',avatar:nm.get(x.user_id)?.avatar_url??null}))});
+   return Response.json({peers:(peers??[]).map(x=>({...x,name:nm.get(x.user_id)?.display_name??'Someone',avatar:nm.get(x.user_id)?.avatar_url??null})),open:!!room.members_can_invite,inviters:(room.inviters??[]) as string[]});
   }
   if(b.action==='leave'){
    await db.from('zarn_meet_peers').update({left_at:now}).eq('room_id',room.id).eq('user_id',me.user_id);
