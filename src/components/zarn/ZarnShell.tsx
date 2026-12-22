@@ -31,6 +31,7 @@ import {usePushState} from '@/lib/zarn-push-client';
 import CallProvider from './CallProvider';
 import {ClockModals,ClockProvider,ClockRail} from './Clock';
 import {useMailWatch} from './MailWatch';
+import MeetHost from './MeetHost';
 import MeetingNudge from './MeetingNudge';
 import {ChannelRow,ShellCtx,useNav,type Dialog} from './nav';
 
@@ -278,6 +279,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
   <main className="zn-main">
    {!isTab&&<Link href={back} onClick={goBack} className="zn-icon zn-back" aria-label="Back"><ChevronLeft size={22}/>{(badges.home+badges.dms+badges.clients)>0&&<i className="zn-ping"/>}</Link>}
    {children}
+   <MeetHost/>
   </main>
   {/* Phone dock (Slack-style): a floating icon bar plus a + button for quick actions. */}
   <div className="zn-dock">

@@ -7,7 +7,7 @@ import {sfu,sfuReady,SfuError,type SfuAnswer} from '@/lib/zarn-sfu';
 // and pulls everyone else's tracks. This route only brokers SDP and keeps the list of who is in the room.
 export const runtime='nodejs';
 const id=z.uuid(),sdp=z.string().min(10).max(200000),name=z.string().regex(/^[a-z0-9-]{1,80}$/);
-const LIVE_MS=20_000;
+const LIVE_MS=45_000; // how long without a check-in before someone counts as gone (background tabs and phones check in slowly)
 const fail=(error:string,status=400)=>Response.json({error},{status});
 const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('room_new'),title:z.string().trim().min(1).max(200).default('Meeting')}),

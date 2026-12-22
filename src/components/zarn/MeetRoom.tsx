@@ -33,7 +33,7 @@ function RemoteAudio({stream}:{stream:MediaStream}){
  return <audio ref={a} autoPlay/>;
 }
 
-export default function MeetRoom({id}:{id:string}){
+export default function MeetRoom({id,minimized,onPhase}:{id:string;minimized?:boolean;onPhase?:(p:string)=>void}){
  const {me}=useZarn();
  const [phase,setPhase]=useState<'lobby'|'joining'|'in'|'left'>('lobby'),[title,setTitle]=useState(''),[err,setErr]=useState(''),[missing,setMissing]=useState(false);
  const [mic,setMic]=useState(true),[cam,setCam]=useState(true),[hand,setHand]=useState(false),[sharing,setSharing]=useState(false),[people,setPeople]=useState(false),[copied,setCopied]=useState(false);
@@ -46,6 +46,10 @@ export default function MeetRoom({id}:{id:string}){
  // A channel call held in this room: keep the call's own record (who's in, ringing, the line in the chat) in step.
  const callApi=useCallback((action:string,keep=false)=>{if(!isCall.current)return;void fetch('/api/zarn/calls',{method:'POST',keepalive:keep,headers:{'Content-Type':'application/json'},body:JSON.stringify({action,call_id:id})}).catch(()=>{});},[id]);
  useEffect(()=>{localRef.current=local;},[local]);
+ const phaseRef=useRef('lobby');
+ useEffect(()=>{phaseRef.current=phase;onPhase?.(phase);},[phase,onPhase]);
+ // Closed while still in the meeting (for example by opening a different meeting): say so, so others don't wait for the timeout.
+ useEffect(()=>()=>{if(phaseRef.current==='in')void fetch('/api/zarn/meet',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'leave',id})}).catch(()=>{});},[id]);
  useEffect(()=>()=>{localRef.current?.getTracks().forEach(t=>t.stop());},[]);
  const run=useCallback(<T,>(fn:()=>Promise<T>)=>{const p=chain.current.then(fn,fn);chain.current=p.catch(()=>{});return p;},[]);
 
@@ -99,11 +103,13 @@ export default function MeetRoom({id}:{id:string}){
     const r=await api<{peers:Peer[]}>({action:'beat',id,...flags.current,...(d.length?{drop:d}:{})});if(!on)return;setPeers(r.peers);void pull(r.peers);
     const live=new Set(r.peers.map(p=>p.session_id));setRemotes(x=>Object.fromEntries(Object.entries(x).filter(([k])=>live.has(k))));}catch{}};
   void beat();const t=window.setInterval(()=>void beat(),BEAT_MS);
+  // Browsers slow timers in a background tab: check in the moment the tab (or the connection) comes back.
+  const wake=()=>{if(document.visibilityState==='visible')void beat();};document.addEventListener('visibilitychange',wake);window.addEventListener('online',wake);
   // Who is talking: each incoming audio track's level from the connection stats, read about once a second.
   const lv=window.setInterval(()=>{const c=pc.current;if(!c)return;void c.getStats().then(st=>{const now=new Set<string>();
    st.forEach((x:{type:string;kind?:string;trackIdentifier?:string;audioLevel?:number})=>{if(x.type!=='inbound-rtp'||x.kind!=='audio'||!x.trackIdentifier)return;const who=trackOwner.current.get(x.trackIdentifier);if(who&&(x.audioLevel??0)>0.04)now.add(who);});
    setSpeaking(s=>s.size===now.size&&[...now].every(x=>s.has(x))?s:now);}).catch(()=>{});},800);
-  return()=>{on=false;window.clearInterval(t);window.clearInterval(lv);};},[phase,id,pull,callApi]);
+  return()=>{on=false;window.clearInterval(t);window.clearInterval(lv);document.removeEventListener('visibilitychange',wake);window.removeEventListener('online',wake);};},[phase,id,pull,callApi]);
  // Send changes to mic, camera and hand straight away instead of waiting for the next beat.
  useEffect(()=>{if(phase==='in')void api({action:'beat',id,mic,cam,hand}).catch(()=>{});},[mic,cam,hand,phase,id]);
 
@@ -125,6 +131,17 @@ export default function MeetRoom({id}:{id:string}){
   }catch(e){if((e as Error).name!=='NotAllowedError')setErr((e as Error).message);}
  }
 
+ // Away from the meeting's page but still in it: just the small bar, with everyone's sound still playing.
+ if(minimized&&phase==='in'){
+  const rest=peers.filter(p=>p.session_id!==mySid);
+  return <div className="zmr-mini" role="region" aria-label="Meeting in progress">
+   <Link href={`/zarn/meet/${id}`} className="zmr-mini-title"><i className="zmr-mini-dot"/><span>{title||'Meeting'}</span><small>{rest.length+1} in</small></Link>
+   <button type="button" className={`zmr-btn${mic?'':' is-off'}`} aria-label={mic?'Mute':'Unmute'} onClick={()=>setMic(v=>!v)}>{mic?<Mic size={16}/>:<MicOff size={16}/>}</button>
+   <button type="button" className={`zmr-btn${cam?'':' is-off'}`} aria-label={cam?'Camera off':'Camera on'} disabled={!local?.getVideoTracks().length} onClick={()=>setCam(v=>!v)}>{cam?<Video size={16}/>:<VideoOff size={16}/>}</button>
+   <button type="button" className="zmr-btn is-leave" aria-label="Leave the meeting" onClick={leave}><PhoneOff size={16}/></button>
+   {rest.map(p=>remotes[p.session_id]?.audio?<RemoteAudio key={`a-${p.session_id}`} stream={remotes[p.session_id]!.audio!}/>:null)}
+  </div>;
+ }
  if(missing)return <div className="zn-page"><div className="zmr-center"><CalendarDays size={30}/><h2>This meeting isn’t available</h2><p>{err}</p><Link className="zn-btn" href="/zarn/meetings">Back to Meetings</Link></div></div>;
  const meP={name:me.display_name,avatar:me.avatar_url||null,mic,cam,hand};
  if(phase==='left')return <div className="zn-page"><div className="zmr-center"><h2>You left {title||'the meeting'}</h2><div className="zmr-row"><button type="button" className="zn-btn is-primary" onClick={()=>{setPeers([]);setRemotes({});pulled.current.clear();mids.current.clear();setPhase('lobby');}}>Rejoin</button><Link className="zn-btn" href="/zarn/meetings">Meetings</Link></div></div></div>;
