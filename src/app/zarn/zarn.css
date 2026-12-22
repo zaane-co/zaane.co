@@ -4816,3 +4816,6 @@ html.zn-selecting .zn-tabbar{transform:translateY(110%);pointer-events:none}
 .zmt-attend{list-style:none;margin:10px 0 0 62px;padding:10px 0 0;border-top:1px solid var(--z-line,#27272a);display:flex;flex-direction:column;gap:8px}
 .zmt-attend li{display:flex;align-items:center;gap:10px;font-size:13.5px}.zmt-attend small{margin-left:auto;color:var(--z-muted)}
 .zmt-hjoin{margin:10px 0 0 62px}.zmt-more-btn{display:block;margin:16px auto}
+
+/* the header rule above stacks every div inside it; the button group and the invited faces must stay in a row */
+.zmr-top .zmr-top-acts,.zmr-top .zmr-invited,.zmr-top .zmr-stack{flex-direction:row}
