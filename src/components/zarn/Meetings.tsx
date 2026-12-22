@@ -38,7 +38,8 @@ export default function Meetings(){
  const runIds=useMemo(()=>(data?.items??[]).map(i=>i.run_id).filter((x):x is string=>!!x).slice(0,100),[data]);
  useEffect(()=>{let on=true;const pull=async()=>{if(document.hidden)return;try{const r=await fetch('/api/zarn/meet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'rooms',ids:runIds})});if(!r.ok)return;const d=await r.json() as {rooms:Room[];live:Record<string,string[]>};if(on){setRooms(d.rooms);setLive(d.live);}}catch{}};
   void pull();const t=setInterval(()=>void pull(),20_000);document.addEventListener('visibilitychange',pull);return()=>{on=false;clearInterval(t);document.removeEventListener('visibilitychange',pull);};},[runIds]);
- const [showOld,setShowOld]=useState(false),liveRooms=rooms.filter(r=>r.live.length),oldRooms=rooms.filter(r=>!r.live.length).slice(0,10);
+ // Like Google Meet: a quick meeting only shows while people are in it. Once it is empty it is over and drops off the list.
+ const liveRooms=rooms.filter(r=>r.live.length);
  const byId=useMemo(()=>new Map((data?.meetings??[]).map(m=>[m.id,m])),[data]);
  const [now,setNow]=useState(()=>Date.now());
  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),60_000);return()=>clearInterval(t);},[]);
@@ -78,17 +79,13 @@ export default function Meetings(){
    {picking&&<PeoplePicker title="Start a meeting with…" confirm="Start and invite" extra={<button type="button" className="zn-btn" onClick={()=>void startNow()}>Start without inviting</button>} onClose={()=>setPicking(false)} onPick={ids=>startNow(ids)}/>}
    <button type="button" className="zn-btn is-primary" onClick={()=>{setErr('');setCreating(true);}}><Plus size={15}/>New meeting</button></div></header>
   {err&&<div className="zb-err zmt-errbar" role="alert">{err}{(code==='scope'||code==='connect')&&<a className="zn-btn" href={code==='scope'?'/api/zarn/zoho/connect?back=meetings':'/zarn/mail'}>{code==='scope'?'Reconnect Zoho':'Connect Zoho'}</a>}</div>}
-  {rooms.length>0&&<section className="zmt-day">{liveRooms.length>0&&<h3>Happening now</h3>}<ul>{liveRooms.map(r=>{const n=r.live.length,mineHost=r.created_by===me.user_id;
+  {liveRooms.length>0&&<section className="zmt-day"><h3>Happening now</h3><ul>{liveRooms.map(r=>{const n=r.live.length,mineHost=r.created_by===me.user_id;
    return <li key={r.id} className={`zmt-row${n?' is-live':''}`}>
     <div className="zmt-time"><b>{time(r.created_at)}</b><small>{day(r.created_at).split(' ').slice(0,3).join(' ')}</small></div>
     <div className="zmt-main"><b>{r.title}{n>0&&<span className="zmt-live"><i/>Live · {n} in it</span>}</b><small>{mineHost?'You started it':`Started by ${people[r.created_by??'']?.display_name??'a teammate'}`}{n===0?' · Not running':''}</small></div>
     <div className="zmt-people">{r.live.slice(0,5).map(u=><Avatar key={u} m={people[u]} size={24}/>)}</div>
-    <div className="zmt-acts"><Link className="zn-btn is-primary" href={`/zarn/meet/${r.id}`}><Video size={15}/>Join</Link></div></li>;})}</ul>
-   {oldRooms.length>0&&<><button type="button" className="zmt-pasttoggle" onClick={()=>setShowOld(v=>!v)}>{showOld?'Hide':'Show'} earlier quick meetings ({oldRooms.length})</button>
-    {showOld&&<ul>{oldRooms.map(r=><li key={r.id} className="zmt-row is-ended"><div className="zmt-time"><b>{time(r.created_at)}</b><small>{day(r.created_at).split(' ').slice(0,3).join(' ')}</small></div>
-     <div className="zmt-main"><b>{r.title}</b><small>Ended · {r.created_by===me.user_id?'You started it':`Started by ${people[r.created_by??'']?.display_name??'a teammate'}`}</small></div>
-     <div className="zmt-acts"><Link className="zn-btn" href={`/zarn/meet/${r.id}`}>Open</Link></div></li>)}</ul>}</>}</section>}
-  {data===null?<p className="zn-note zmt-pad">Loading…</p>:!upcoming.length&&!past.length&&!rooms.length?<div className="zn-empty-state"><h2>No meetings yet</h2><p>Set one up and everyone you invite gets the link in their DMs, a push and email. Or press Meet now to start one straight away.</p>
+    <div className="zmt-acts"><Link className="zn-btn is-primary" href={`/zarn/meet/${r.id}`}><Video size={15}/>Join</Link></div></li>;})}</ul></section>}
+  {data===null?<p className="zn-note zmt-pad">Loading…</p>:!upcoming.length&&!past.length&&!liveRooms.length?<div className="zn-empty-state"><h2>No meetings yet</h2><p>Set one up and everyone you invite gets the link in their DMs, a push and email. Or press Meet now to start one straight away.</p>
    <button type="button" className="zn-btn is-primary" onClick={()=>setCreating(true)}><Plus size={15}/>New meeting</button></div>:<>
    {upcoming.length?groups(upcoming).map(([d,list])=><section key={d} className="zmt-day"><h3>{d===day(new Date(now).toISOString())?`Today · ${d}`:d}</h3><ul>{list.map(i=>row(i))}</ul></section>)
     :<p className="zn-note zmt-pad">Nothing coming up.</p>}
