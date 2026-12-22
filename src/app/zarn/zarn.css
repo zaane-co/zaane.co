@@ -4752,3 +4752,8 @@ html.zn-selecting .zn-tabbar{transform:translateY(110%);pointer-events:none}
  .zmr-btn{width:48px;height:48px}
  .zmr-nudge{left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom))}
 }
+
+/* Clock pop-ups: the buttons and the note beside them wrap on a narrow screen instead of squeezing into each other */
+.zn-modal-foot:has(.zck-muted){flex-wrap:wrap;align-items:center}.zn-modal-foot .zck-muted{flex:1 1 150px;min-width:0}
+.zck-wrapup ~ .zn-modal-foot{flex-wrap:wrap}.zck-wrapup ~ .zn-modal-foot .zn-btn{flex:1 1 auto}
+.zck-wrapup li>*{min-width:0;overflow-wrap:anywhere}.zck-plan li,.zck-plan-new li span{overflow-wrap:anywhere}
