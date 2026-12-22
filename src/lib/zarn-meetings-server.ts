@@ -74,7 +74,7 @@ export async function cancelLink(organizer:string,key:string){
 }
 
 // A DM between two people, made the same way the app makes them (members' ids sorted, joined by commas).
-async function dmWith(a:string,b:string){
+export async function dmWith(a:string,b:string){
  const svc=serviceClient(),key=[a,b].sort().join(',');
  const {data:ch}=await svc.from('zarn_channels').select('id').eq('dm_key',key).maybeSingle();
  if(ch)return ch.id as string;

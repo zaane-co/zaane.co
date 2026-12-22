@@ -4771,3 +4771,5 @@ html.zn-selecting .zn-tabbar{transform:translateY(110%);pointer-events:none}
 @media (max-width:760px){.zmr-host.is-mini{right:10px;bottom:calc(86px + env(safe-area-inset-bottom));width:min(220px,calc(100vw - 20px))}.zmr-mini-title small{display:none}}
 @keyframes zmr-pulse{50%{opacity:.35}}
 .zmr-mini .zmr-btn{width:34px;height:34px;flex:none}
+
+.zmr-top-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import {CalendarDays,Plus,Video,Repeat,RotateCw,Search,Check} from 'lucide-react';
 import {useZarn} from './ZarnProvider';
 import {Avatar} from './format';
-import {Modal} from './Dialogs';
+import {Modal,PeoplePicker} from './Dialogs';
 import {useConfirm} from './ConfirmProvider';
 
 type M={id:string;title:string;agenda:string;organizer_id:string;starts_at:string;duration_min:number;repeat:string;repeat_until:string|null;cancelled_at:string|null;people:string[]};
@@ -25,9 +25,12 @@ export default function Meetings(){
  const load=useCallback(async()=>{try{setData(await api({action:'list'}));}catch(e){setErr((e as Error).message);setData({meetings:[],items:[]});}},[]);
  useEffect(()=>{void (async()=>{await load();})();},[load]);
  // Meet now: a room straight away, its link ready to share.
- const router=useRouter(),[starting,setStarting]=useState(false);
- async function startNow(){setStarting(true);setErr('');
-  try{const r=await fetch('/api/zarn/meet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'room_new',title:`${me.display_name.split(' ')[0]}’s meeting`})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Could not start the meeting.');router.push(`/zarn/meet/${d.id}`);}
+ const router=useRouter(),[starting,setStarting]=useState(false),[picking,setPicking]=useState(false);
+ async function startNow(ids:string[]=[]){setStarting(true);setErr('');setPicking(false);
+  try{const r=await fetch('/api/zarn/meet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'room_new',title:`${me.display_name.split(' ')[0]}’s meeting`})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Could not start the meeting.');
+   // add the chosen people straight away (a failure here must not stop the meeting itself)
+   if(ids.length)await fetch('/api/zarn/meet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'invite',id:d.id,user_ids:ids})}).catch(()=>{});
+   router.push(`/zarn/meet/${d.id}`);}
   catch(e){setErr((e as Error).message);setStarting(false);}}
  const byId=useMemo(()=>new Map((data?.meetings??[]).map(m=>[m.id,m])),[data]);
  const [now,setNow]=useState(()=>Date.now());
@@ -64,7 +67,8 @@ export default function Meetings(){
 
  return <div className="zn-page"><div className="zn-scroll" data-lenis-prevent>
   <header className="zn-page-head"><div><h1><CalendarDays size={20}/>Meetings</h1><p>Video meetings inside ZARN for up to 20 people. Everyone invited gets the link by DM, push and email. Times are Lagos time.</p></div>
-   <div className="zb-acts"><button type="button" className="zn-btn" disabled={starting} onClick={()=>void startNow()}><Video size={15}/>{starting?'Starting…':'Meet now'}</button>
+   <div className="zb-acts"><button type="button" className="zn-btn" disabled={starting} onClick={()=>setPicking(true)}><Video size={15}/>{starting?'Starting…':'Meet now'}</button>
+   {picking&&<PeoplePicker title="Start a meeting with…" confirm="Start and invite" extra={<button type="button" className="zn-btn" onClick={()=>void startNow()}>Start without inviting</button>} onClose={()=>setPicking(false)} onPick={ids=>startNow(ids)}/>}
    <button type="button" className="zn-btn is-primary" onClick={()=>{setErr('');setCreating(true);}}><Plus size={15}/>New meeting</button></div></header>
   {err&&<div className="zb-err zmt-errbar" role="alert">{err}{(code==='scope'||code==='connect')&&<a className="zn-btn" href={code==='scope'?'/api/zarn/zoho/connect?back=meetings':'/zarn/mail'}>{code==='scope'?'Reconnect Zoho':'Connect Zoho'}</a>}</div>}
   {data===null?<p className="zn-note zmt-pad">Loading…</p>:!upcoming.length&&!past.length?<div className="zn-empty-state"><h2>No meetings yet</h2><p>Set one up and everyone you invite gets the link in their DMs, a push and email. Or press Meet now to start one straight away.</p>

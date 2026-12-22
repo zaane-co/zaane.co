@@ -18,7 +18,7 @@ export function Modal({title,onClose,children,wide,page}:{title:string;onClose:(
   <div className="zn-modal-head"><h2>{title}</h2><button type="button" aria-label="Close" onClick={onClose}><X size={18}/></button></div>{children}</div></div>;
 }
 
-export function PeoplePicker({title,exclude=[],confirm,onClose,onPick,max=50,instant=false,self=false}:{self?:boolean;title:string;exclude?:string[];confirm:string;onClose:()=>void;onPick:(ids:string[])=>Promise<void>|void;max?:number;instant?:boolean}){
+export function PeoplePicker({title,exclude=[],confirm,onClose,onPick,max=50,instant=false,self=false,extra}:{extra?:React.ReactNode;self?:boolean;title:string;exclude?:string[];confirm:string;onClose:()=>void;onPick:(ids:string[])=>Promise<void>|void;max?:number;instant?:boolean}){
  const {members,me,online}=useZarn();
  const [q,setQ]=useState(''),[sel,setSel]=useState<string[]>([]),[busy,setBusy]=useState(false),[err,setErr]=useState('');
  const list=members.filter(m=>!m.deactivated_at&&(self||m.user_id!==me.user_id)&&!exclude.includes(m.user_id)&&`${m.display_name} ${m.title} ${m.email}`.toLowerCase().includes(q.toLowerCase())).sort((a,b)=>Number(b.user_id===me.user_id)-Number(a.user_id===me.user_id));
@@ -28,7 +28,7 @@ export function PeoplePicker({title,exclude=[],confirm,onClose,onPick,max=50,ins
    <Avatar m={m} size={30} online={online.has(m.user_id)}/><span><b>{m.display_name}{m.user_id===me.user_id&&' (you)'}</b><small>{m.title||m.email}</small></span>{sel.includes(m.user_id)&&<Check size={16} className="zn-check"/>}</button></li>)}
    {!list.length&&<li className="zn-empty-row">No one to add.</li>}</ul>
   {err&&<p className="zn-error">{err}</p>}
-  <div className="zn-modal-foot"><button type="button" className="zn-btn" onClick={onClose}>Cancel</button>{!instant&&<button type="button" className="zn-btn is-primary" disabled={!sel.length||busy} onClick={async()=>{setBusy(true);setErr('');try{await onPick(sel);}catch(e){setErr(e instanceof Error?e.message:'Something went wrong.');}finally{setBusy(false);}}}>{busy?'Working…':`${confirm}${sel.length?` (${sel.length})`:''}`}</button>}</div>
+  <div className="zn-modal-foot">{extra}<button type="button" className="zn-btn" onClick={onClose}>Cancel</button>{!instant&&<button type="button" className="zn-btn is-primary" disabled={!sel.length||busy} onClick={async()=>{setBusy(true);setErr('');try{await onPick(sel);}catch(e){setErr(e instanceof Error?e.message:'Something went wrong.');}finally{setBusy(false);}}}>{busy?'Working…':`${confirm}${sel.length?` (${sel.length})`:''}`}</button>}</div>
  </Modal>;
 }
 

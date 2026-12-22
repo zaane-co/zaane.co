@@ -1,8 +1,9 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
-import {Hand,Link2,Mic,MicOff,MonitorUp,MonitorX,PhoneOff,Users,Video,VideoOff,Loader2,CalendarDays} from 'lucide-react';
+import {Hand,Link2,Mic,UserPlus,MicOff,MonitorUp,MonitorX,PhoneOff,Users,Video,VideoOff,Loader2,CalendarDays} from 'lucide-react';
 import {useZarn} from './ZarnProvider';
+import {PeoplePicker} from './Dialogs';
 
 // A team meeting room on Cloudflare Realtime. One connection to the SFU per person: we publish our mic, camera and
 // (when sharing) screen, and pull everyone else's tracks. Video is pulled for up to MAX_VIDEO people so phones keep up;
@@ -37,7 +38,9 @@ export default function MeetRoom({id,minimized,onPhase}:{id:string;minimized?:bo
  const {me}=useZarn();
  const [phase,setPhase]=useState<'lobby'|'joining'|'in'|'left'>('lobby'),[title,setTitle]=useState(''),[err,setErr]=useState(''),[missing,setMissing]=useState(false);
  const [mic,setMic]=useState(true),[cam,setCam]=useState(true),[hand,setHand]=useState(false),[sharing,setSharing]=useState(false),[people,setPeople]=useState(false),[copied,setCopied]=useState(false);
- const [mySid,setMySid]=useState('');
+ const [mySid,setMySid]=useState(''),[adding,setAdding]=useState(false);
+ const invite=async(ids:string[])=>{const r=await api<{invited:number}>({action:'invite',id,user_ids:ids});setAdding(false);window.dispatchEvent(new CustomEvent('zarn-toast',{detail:r.invited===1?'Invited 1 person':`Invited ${r.invited} people`}));};
+ const addUi=adding?<PeoplePicker title="Add people to this meeting" confirm="Invite" onClose={()=>setAdding(false)} onPick={invite}/>:null;
  const [peers,setPeers]=useState<Peer[]>([]),[remotes,setRemotes]=useState<Record<string,Remote>>({}),[speaking,setSpeaking]=useState<Set<string>>(new Set()),[local,setLocal]=useState<MediaStream|null>(null);
  const pc=useRef<RTCPeerConnection|null>(null),session=useRef(''),chain=useRef<Promise<unknown>>(Promise.resolve());
  const mids=useRef(new Map<string,{sessionId:string;name:string}>()),pulled=useRef(new Set<string>()),trackOwner=useRef(new Map<string,string>());
@@ -161,7 +164,8 @@ export default function MeetRoom({id,minimized,onPhase}:{id:string;minimized?:bo
     <button type="button" className={`zmr-btn${cam?'':' is-off'}`} aria-label={cam?'Camera off':'Camera on'} disabled={!local?.getVideoTracks().length} onClick={()=>setCam(v=>!v)}>{cam?<Video size={20}/>:<VideoOff size={20}/>}</button></div>
    {err&&<p className="zb-err is-flush" role="alert">{err}</p>}
    <button type="button" className="zn-btn is-primary zmr-join" disabled={phase==='joining'||!local} onClick={()=>void join()}>{phase==='joining'?<><Loader2 size={16} className="zn-spin"/>Joining…</>:'Join now'}</button>
-  </div></div></div>;
+   <button type="button" className="zn-btn" onClick={()=>setAdding(true)}><UserPlus size={15}/>Add people</button>
+  </div>{addUi}</div></div>;
 
  const others=peers.filter(p=>p.session_id!==mySid);
  const screens=others.filter(p=>remotes[p.session_id]?.screen&&p.tracks.some(t=>t.kind==='screen'));
@@ -169,7 +173,8 @@ export default function MeetRoom({id,minimized,onPhase}:{id:string;minimized?:bo
  const tiles=[<Tile key="me" peer={meP} stream={local} kind="cam" self mirror/>,...others.map(p=><Tile key={p.session_id} peer={p} stream={p.tracks.some(t=>t.kind==='video')?remotes[p.session_id]?.video??null:null} kind="cam" speaking={speaking.has(p.session_id)}/>)];
  return <div className="zn-page zmr">
   <header className="zmr-top"><div><b>{title}</b><small>{n} in the meeting</small></div>
-   <button type="button" className="zn-btn" onClick={()=>{void navigator.clipboard.writeText(`${location.origin}/zarn/meet/${id}`);setCopied(true);setTimeout(()=>setCopied(false),1800);}}><Link2 size={15}/>{copied?'Link copied':'Copy link'}</button></header>
+   <div className="zmr-top-acts"><button type="button" className="zn-btn" onClick={()=>setAdding(true)}><UserPlus size={15}/>Add people</button><button type="button" className="zn-btn" onClick={()=>{void navigator.clipboard.writeText(`${location.origin}/zarn/meet/${id}`);setCopied(true);setTimeout(()=>setCopied(false),1800);}}><Link2 size={15}/>{copied?'Link copied':'Copy link'}</button></div></header>
+  {addUi}
   <div className={`zmr-stage${screens.length?' has-screen':''}`}>
    {screens.length>0&&<div className="zmr-screen"><Tile peer={screens[0]} stream={remotes[screens[0].session_id]?.screen??null} kind="screen"/></div>}
    <div className="zmr-grid" style={{'--cols':screens.length?1:cols} as React.CSSProperties}>{tiles}</div>
