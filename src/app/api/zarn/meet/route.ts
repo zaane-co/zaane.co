@@ -37,7 +37,9 @@ export async function POST(request:Request){
   }
   // A scheduled meeting's room shares its run's id and is made the first time someone opens it.
   const room=await roomOf(db,b.id);if(!room)return fail('This meeting doesn’t exist.',404);
-  if(b.action==='room'){const {data:call}=await db.from('zarn_calls').select('id').eq('id',room.id).maybeSingle();return Response.json({room:{id:room.id,title:room.title,ended:!!room.ended_at,call:!!call}});}
+  if(b.action==='room'){const {data:call}=await db.from('zarn_calls').select('id').eq('id',room.id).maybeSingle();
+   const {data:inv}=await db.from('zarn_meet_invites').select('user_id').eq('room_id',room.id).order('created_at'); // empty until the invites table exists
+   return Response.json({room:{id:room.id,title:room.title,ended:!!room.ended_at,call:!!call,invited:(inv??[]).map(x=>x.user_id as string)}});}
   const {data:mine}=await db.from('zarn_meet_peers').select('session_id,tracks').eq('room_id',room.id).eq('user_id',me.user_id).maybeSingle();
   // Add people to the meeting right now: each gets a message with the link from you, and a notification on their devices.
   if(b.action==='invite'){
@@ -47,6 +49,7 @@ export async function POST(request:Request){
    const to=(ok??[]).map(x=>x.user_id as string);
    if(!to.length)return fail('Pick at least one teammate.');
    const text=`${me.display_name} is inviting you to join "${room.title}" now.\nJoin: ${roomLink(room.id)}`;
+   await db.from('zarn_meet_invites').upsert(to.map(u=>({room_id:room.id,user_id:u,invited_by:me.user_id})),{onConflict:'room_id,user_id'});
    for(const u of to){const ch=await dmWith(me.user_id,u).catch(()=>undefined);if(ch)await db.from('zarn_messages').insert({channel_id:ch,user_id:me.user_id,body:text,attachments:[]});}
    await pushTo(to,{title:`${me.display_name} invited you to a meeting`,body:`${room.title} · tap to join`,tag:`meet-invite-${room.id}`,url:`/zarn/meet/${room.id}`}).catch(()=>0);
    return Response.json({invited:to.length});

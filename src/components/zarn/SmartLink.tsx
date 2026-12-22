@@ -1,21 +1,26 @@
 'use client';
 import {Fragment,useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
+import {useRouter} from 'next/navigation';
 import {ArrowUpRight} from 'lucide-react';
 import {loadPreview,type P} from './LinkPreview';
 
-// Every link in ZARN opens in a new tab. Hovering one for a moment shows a small card (site, title, picture).
+// Links to other websites open in a new tab; links to ZARN's own pages (a meeting invite, a doc, a task) open inside the app.
+// Every other link in ZARN opens in a new tab. Hovering one for a moment shows a small card (site, title, picture).
 // The page is only looked up when someone hovers, so a screen full of links costs nothing.
 export const URL_RE=/https?:\/\/[^\s<>"]+[^\s<>"'.,:;!?)\]]/g;
 export const hasUrl=(text:string)=>/https?:\/\/[^\s<>"]+[^\s<>"'.,:;!?)\]]/.test(text);
 
 export default function SmartLink({href,children,className}:{href:string;children?:ReactNode;className?:string}){
+ const router=useRouter();
  const a=useRef<HTMLAnchorElement|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const [pos,setPos]=useState<{x:number;y:number;below:boolean;host:Element}|null>(null),[p,setP]=useState<P|null>(null);
+ // The path inside ZARN if this link points at ZARN itself, else null.
+ const ownPath=()=>{try{const u=new URL(href,window.location.href);return u.origin===window.location.origin&&/^\/zarn(\/|$)/.test(u.pathname)?u.pathname+u.search+u.hash:null;}catch{return null;}};
  const stop=()=>{if(timer.current)clearTimeout(timer.current);timer.current=null;};
  useEffect(()=>stop,[]);
  const show=()=>{
-  stop();
+  stop();if(ownPath())return;
   timer.current=setTimeout(()=>{
    const el=a.current;if(!el)return;
    const r=el.getBoundingClientRect(),below=r.top<190;
@@ -27,7 +32,7 @@ export default function SmartLink({href,children,className}:{href:string;childre
 
  const showImage=!!p?.image;
  return <>
-  <a ref={a} href={href} target="_blank" rel="noopener noreferrer" className={className} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} onClick={e=>e.stopPropagation()}>{children??href}</a>
+  <a ref={a} href={href} target="_blank" rel="noopener noreferrer" className={className} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} onClick={e=>{e.stopPropagation();if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const p=ownPath();if(p){e.preventDefault();router.push(p);}}}>{children??href}</a>
   {pos&&p&&createPortal(
    <a className="zn-hover-card" href={href} target="_blank" rel="noopener noreferrer" style={{left:pos.x,top:pos.y,transform:pos.below?undefined:'translateY(-100%)'}} onMouseEnter={stop} onMouseLeave={hide}>
     {showImage&&<img src={p.image} alt="" referrerPolicy="no-referrer" loading="lazy" onError={e=>{e.currentTarget.style.display='none';}}/>}
