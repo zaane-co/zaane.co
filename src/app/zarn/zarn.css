@@ -4762,9 +4762,12 @@ html.zn-selecting .zn-tabbar{transform:translateY(110%);pointer-events:none}
 
 /* A meeting that keeps running while you use other pages: full screen on its own page, a small bar elsewhere */
 .zmr-host.is-front{position:absolute;inset:0;z-index:30;display:flex}.zmr-host.is-front>.zn-page{flex:1;min-width:0}
-.zmr-host.is-mini{position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:80;max-width:calc(100vw - 16px)}
-.zmr-mini{display:flex;align-items:center;gap:8px;padding:5px 6px 5px 14px;border-radius:99px;background:#18181b;color:#fafafa;border:1px solid #3f3f46;box-shadow:0 8px 24px rgba(0,0,0,.4)}
-.zmr-mini-title{display:flex;align-items:center;gap:7px;min-width:0;color:inherit;text-decoration:none;font-size:13px;font-weight:700}.zmr-mini-title span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:34vw}.zmr-mini-title small{font-weight:500;color:#a1a1aa;flex:none}
+.zmr-host.is-mini{position:fixed;right:16px;bottom:16px;z-index:80;width:min(300px,calc(100vw - 24px))}
+.zmr-mini{display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:#18181b;color:#fafafa;border:1px solid #3f3f46;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+.zmr-mini-view{display:block;color:inherit}.zmr-mini .zmr-tile{border-radius:0;aspect-ratio:16/9}
+.zmr-mini-row{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 12px}
+.zmr-mini-title{display:flex;align-items:center;gap:7px;min-width:0;flex:1;color:inherit;text-decoration:none;font-size:13px;font-weight:700}.zmr-mini-title span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zmr-mini-title small{font-weight:500;color:#a1a1aa;flex:none}
 .zmr-mini-dot{width:8px;height:8px;border-radius:50%;background:#22c55e;flex:none;animation:zmr-pulse 1.6s infinite}
+@media (max-width:760px){.zmr-host.is-mini{right:10px;bottom:calc(86px + env(safe-area-inset-bottom));width:min(220px,calc(100vw - 20px))}.zmr-mini-title small{display:none}}
 @keyframes zmr-pulse{50%{opacity:.35}}
 .zmr-mini .zmr-btn{width:34px;height:34px;flex:none}

@@ -132,18 +132,27 @@ export default function MeetRoom({id,minimized,onPhase}:{id:string;minimized?:bo
  }
 
  // Away from the meeting's page but still in it: just the small bar, with everyone's sound still playing.
+ const meP={name:me.display_name,avatar:me.avatar_url||null,mic,cam,hand};
  if(minimized&&phase==='in'){
+  // Away from the meeting's page: a small floating window with one person's video (a shared screen first), plus the controls.
   const rest=peers.filter(p=>p.session_id!==mySid);
+  const sharer=rest.find(p=>remotes[p.session_id]?.screen&&p.tracks.some(t=>t.kind==='screen'));
+  const feat=sharer??rest.find(p=>p.tracks.some(t=>t.kind==='video'))??rest[0];
+  const tile=sharer?<Tile peer={sharer} stream={remotes[sharer.session_id]?.screen??null} kind="screen"/>
+   :feat?<Tile peer={feat} stream={feat.tracks.some(t=>t.kind==='video')?remotes[feat.session_id]?.video??null:null} kind="cam" speaking={speaking.has(feat.session_id)}/>
+   :<Tile peer={meP} stream={local} kind="cam" self mirror/>;
   return <div className="zmr-mini" role="region" aria-label="Meeting in progress">
-   <Link href={`/zarn/meet/${id}`} className="zmr-mini-title"><i className="zmr-mini-dot"/><span>{title||'Meeting'}</span><small>{rest.length+1} in</small></Link>
-   <button type="button" className={`zmr-btn${mic?'':' is-off'}`} aria-label={mic?'Mute':'Unmute'} onClick={()=>setMic(v=>!v)}>{mic?<Mic size={16}/>:<MicOff size={16}/>}</button>
-   <button type="button" className={`zmr-btn${cam?'':' is-off'}`} aria-label={cam?'Camera off':'Camera on'} disabled={!local?.getVideoTracks().length} onClick={()=>setCam(v=>!v)}>{cam?<Video size={16}/>:<VideoOff size={16}/>}</button>
-   <button type="button" className="zmr-btn is-leave" aria-label="Leave the meeting" onClick={leave}><PhoneOff size={16}/></button>
+   <Link href={`/zarn/meet/${id}`} className="zmr-mini-view" aria-label="Back to the meeting">{tile}</Link>
+   <div className="zmr-mini-row">
+    <Link href={`/zarn/meet/${id}`} className="zmr-mini-title"><i className="zmr-mini-dot"/><span>{title||'Meeting'}</span><small>{rest.length+1} in</small></Link>
+    <button type="button" className={`zmr-btn${mic?'':' is-off'}`} aria-label={mic?'Mute':'Unmute'} onClick={()=>setMic(v=>!v)}>{mic?<Mic size={16}/>:<MicOff size={16}/>}</button>
+    <button type="button" className={`zmr-btn${cam?'':' is-off'}`} aria-label={cam?'Camera off':'Camera on'} disabled={!local?.getVideoTracks().length} onClick={()=>setCam(v=>!v)}>{cam?<Video size={16}/>:<VideoOff size={16}/>}</button>
+    <button type="button" className="zmr-btn is-leave" aria-label="Leave the meeting" onClick={leave}><PhoneOff size={16}/></button>
+   </div>
    {rest.map(p=>remotes[p.session_id]?.audio?<RemoteAudio key={`a-${p.session_id}`} stream={remotes[p.session_id]!.audio!}/>:null)}
   </div>;
  }
  if(missing)return <div className="zn-page"><div className="zmr-center"><CalendarDays size={30}/><h2>This meeting isn’t available</h2><p>{err}</p><Link className="zn-btn" href="/zarn/meetings">Back to Meetings</Link></div></div>;
- const meP={name:me.display_name,avatar:me.avatar_url||null,mic,cam,hand};
  if(phase==='left')return <div className="zn-page"><div className="zmr-center"><h2>You left {title||'the meeting'}</h2><div className="zmr-row"><button type="button" className="zn-btn is-primary" onClick={()=>{setPeers([]);setRemotes({});pulled.current.clear();mids.current.clear();setPhase('lobby');}}>Rejoin</button><Link className="zn-btn" href="/zarn/meetings">Meetings</Link></div></div></div>;
  if(phase!=='in')return <div className="zn-page"><div className="zmr-lobby">
   <div className="zmr-preview"><Tile peer={meP} stream={local} kind="cam" self mirror/></div>
