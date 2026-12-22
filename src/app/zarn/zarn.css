@@ -4781,8 +4781,10 @@ html.zn-selecting .zn-tabbar{transform:translateY(110%);pointer-events:none}
 .zmr-policy{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#a1a1aa;cursor:pointer}.zmr-policy input{accent-color:#c40a3a}
 
 .zmr-back{align-self:flex-start}
-.zn-meetcard{display:inline-flex;align-items:center;gap:10px;margin-top:6px;padding:8px 12px;border:1px solid var(--z-line,#3f3f46);border-radius:12px;color:inherit;text-decoration:none;max-width:320px}
-.zn-meetcard>span{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#c40a3a;color:#fff}.zn-meetcard>em{margin-left:8px;font-style:normal;font-weight:700;color:#c40a3a}
+.zn-meetcard{display:flex;align-items:center;gap:12px;width:100%;max-width:400px;margin-top:8px;padding:12px;border:1px solid var(--z-border);border-radius:14px;background:var(--z-panel)}
+.zn-meetcard-ic{display:grid;place-items:center;flex-shrink:0;width:38px;height:38px;border-radius:10px;background:var(--z-panel-2);color:var(--z-fg)}
+.zn-meetcard>div{flex:1;min-width:0;display:flex;flex-direction:column}.zn-meetcard b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zn-meetcard small{font-size:12px;color:var(--z-muted)}
+.zn-meetcard .zn-btn{flex-shrink:0}
 
 .zmt-live{display:inline-flex;align-items:center;gap:6px;margin-left:10px;padding:2px 9px;border-radius:99px;background:rgba(34,197,94,.15);color:#22c55e;font-size:11.5px;font-weight:700;vertical-align:middle}
 .zmt-live>i{width:7px;height:7px;border-radius:50%;background:#22c55e;animation:zmt-pulse 1.4s ease-in-out infinite}
