@@ -8,7 +8,7 @@ import {sfu,sfuReady,SfuError,type SfuAnswer} from '@/lib/zarn-sfu';
 // and pulls everyone else's tracks. This route only brokers SDP and keeps the list of who is in the room.
 export const runtime='nodejs';
 const id=z.uuid(),sdp=z.string().min(10).max(200000),name=z.string().regex(/^[a-z0-9-]{1,80}$/);
-const LIVE_MS=45_000; // how long without a check-in before someone counts as gone (background tabs and phones check in slowly)
+const MAX_PEOPLE=20,LIVE_MS=45_000; // how long without a check-in before someone counts as gone (background tabs and phones check in slowly)
 const fail=(error:string,status=400)=>Response.json({error},{status});
 const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('room_new'),title:z.string().trim().min(1).max(200).default('Meeting')}),
@@ -89,6 +89,9 @@ export async function POST(request:Request){
    return Response.json({invited:to.length});
   }
   if(b.action==='join'){
+   // The Meetings page promises up to 20 people: refuse the 21st (someone rejoining their own seat is always let back in).
+   const {data:seated}=await db.from('zarn_meet_peers').select('user_id').eq('room_id',room.id).is('left_at',null).gte('seen_at',new Date(Date.now()-LIVE_MS).toISOString());
+   if((seated??[]).length>=MAX_PEOPLE&&!(seated??[]).some(x=>x.user_id===me.user_id))return fail(`This meeting is full (${MAX_PEOPLE} people).`,409);
    const s=await sfu<{sessionId:string}>('/sessions/new','POST');
    await db.from('zarn_meet_peers').upsert({room_id:room.id,user_id:me.user_id,session_id:s.sessionId,tracks:[],mic:b.mic,cam:b.cam,hand:false,joined_at:now,seen_at:now,left_at:null},{onConflict:'room_id,user_id'});
    if(room.ended_at)await db.from('zarn_meet_rooms').update({ended_at:null}).eq('id',room.id);
