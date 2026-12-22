@@ -9,6 +9,7 @@ import {Modal,PeoplePicker} from './Dialogs';
 import {useConfirm} from './ConfirmProvider';
 
 type M={id:string;title:string;agenda:string;organizer_id:string;starts_at:string;duration_min:number;repeat:string;repeat_until:string|null;cancelled_at:string|null;people:string[]};
+type Room={id:string;title:string;created_by:string|null;created_at:string;live:string[]};
 type Item={meeting_id:string;run_id:string|null;at:string;join:string|null;start:string|null;error:string|null;cancelled:boolean};
 const repeatLabel:Record<string,string>={none:'Does not repeat',daily:'Every day',weekdays:'Every weekday (Mon to Fri)',weekly:'Every week',biweekly:'Every 2 weeks',monthly:'Every month'};
 const TZ='Africa/Lagos';
@@ -32,6 +33,11 @@ export default function Meetings(){
    if(ids.length)await fetch('/api/zarn/meet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'invite',id:d.id,user_ids:ids})}).catch(()=>{});
    router.push(`/zarn/meet/${d.id}`);}
   catch(e){setErr((e as Error).message);setStarting(false);}}
+ // Quick meetings (Meet now) with who is in them right now, refreshed every 20 seconds; scheduled ones get the same live count.
+ const [rooms,setRooms]=useState<Room[]>([]),[liveIn,setLive]=useState<Record<string,string[]>>({});
+ const runIds=useMemo(()=>(data?.items??[]).map(i=>i.run_id).filter((x):x is string=>!!x).slice(0,100),[data]);
+ useEffect(()=>{let on=true;const pull=async()=>{if(document.hidden)return;try{const r=await fetch('/api/zarn/meet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'rooms',ids:runIds})});if(!r.ok)return;const d=await r.json() as {rooms:Room[];live:Record<string,string[]>};if(on){setRooms(d.rooms);setLive(d.live);}}catch{}};
+  void pull();const t=setInterval(()=>void pull(),20_000);document.addEventListener('visibilitychange',pull);return()=>{on=false;clearInterval(t);document.removeEventListener('visibilitychange',pull);};},[runIds]);
  const byId=useMemo(()=>new Map((data?.meetings??[]).map(m=>[m.id,m])),[data]);
  const [now,setNow]=useState(()=>Date.now());
  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),60_000);return()=>clearInterval(t);},[]);
@@ -51,7 +57,7 @@ export default function Meetings(){
  const row=(i:Item,old=false)=>{const m=byId.get(i.meeting_id)!,host=m.organizer_id===me.user_id,live=!old&&new Date(i.at).getTime()-now<15*60_000;
   return <li key={`${i.meeting_id}-${i.at}`} className={`zmt-row${i.cancelled?' is-cancelled':''}`}>
    <div className="zmt-time"><b>{time(i.at)}</b><small>{m.duration_min} min</small></div>
-   <div className="zmt-main"><b>{m.title}</b>
+   <div className="zmt-main"><b>{m.title}{i.run_id&&liveIn[i.run_id]?.length?<span className="zmt-live"><i/>Live · {liveIn[i.run_id].length} in it</span>:null}</b>
     <small>{m.repeat!=='none'&&<><Repeat size={12}/>{repeatLabel[m.repeat]} · </>}{host?'You’re hosting':`Hosted by ${people[m.organizer_id]?.display_name??'a teammate'}`}{i.cancelled?' · Cancelled':''}</small>
     {i.error&&host&&!i.cancelled&&<small className="zmt-err">{i.error}</small>}
    </div>
@@ -71,7 +77,13 @@ export default function Meetings(){
    {picking&&<PeoplePicker title="Start a meeting with…" confirm="Start and invite" extra={<button type="button" className="zn-btn" onClick={()=>void startNow()}>Start without inviting</button>} onClose={()=>setPicking(false)} onPick={ids=>startNow(ids)}/>}
    <button type="button" className="zn-btn is-primary" onClick={()=>{setErr('');setCreating(true);}}><Plus size={15}/>New meeting</button></div></header>
   {err&&<div className="zb-err zmt-errbar" role="alert">{err}{(code==='scope'||code==='connect')&&<a className="zn-btn" href={code==='scope'?'/api/zarn/zoho/connect?back=meetings':'/zarn/mail'}>{code==='scope'?'Reconnect Zoho':'Connect Zoho'}</a>}</div>}
-  {data===null?<p className="zn-note zmt-pad">Loading…</p>:!upcoming.length&&!past.length?<div className="zn-empty-state"><h2>No meetings yet</h2><p>Set one up and everyone you invite gets the link in their DMs, a push and email. Or press Meet now to start one straight away.</p>
+  {rooms.length>0&&<section className="zmt-day"><h3>Quick meetings</h3><ul>{rooms.map(r=>{const n=r.live.length,mineHost=r.created_by===me.user_id;
+   return <li key={r.id} className={`zmt-row${n?' is-live':''}`}>
+    <div className="zmt-time"><b>{time(r.created_at)}</b><small>{day(r.created_at).split(' ').slice(0,3).join(' ')}</small></div>
+    <div className="zmt-main"><b>{r.title}{n>0&&<span className="zmt-live"><i/>Live · {n} in it</span>}</b><small>{mineHost?'You started it':`Started by ${people[r.created_by??'']?.display_name??'a teammate'}`}{n===0?' · Not running':''}</small></div>
+    <div className="zmt-people">{r.live.slice(0,5).map(u=><Avatar key={u} m={people[u]} size={24}/>)}</div>
+    <div className="zmt-acts"><Link className={`zn-btn${n?' is-primary':''}`} href={`/zarn/meet/${r.id}`}><Video size={15}/>{n?'Join':'Rejoin'}</Link></div></li>;})}</ul></section>}
+  {data===null?<p className="zn-note zmt-pad">Loading…</p>:!upcoming.length&&!past.length&&!rooms.length?<div className="zn-empty-state"><h2>No meetings yet</h2><p>Set one up and everyone you invite gets the link in their DMs, a push and email. Or press Meet now to start one straight away.</p>
    <button type="button" className="zn-btn is-primary" onClick={()=>setCreating(true)}><Plus size={15}/>New meeting</button></div>:<>
    {upcoming.length?groups(upcoming).map(([d,list])=><section key={d} className="zmt-day"><h3>{d===day(new Date(now).toISOString())?`Today · ${d}`:d}</h3><ul>{list.map(i=>row(i))}</ul></section>)
     :<p className="zn-note zmt-pad">Nothing coming up.</p>}

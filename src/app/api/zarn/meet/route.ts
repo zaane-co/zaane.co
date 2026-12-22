@@ -13,6 +13,7 @@ const fail=(error:string,status=400)=>Response.json({error},{status});
 const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('room_new'),title:z.string().trim().min(1).max(200).default('Meeting')}),
  z.object({action:z.literal('room'),id}),
+ z.object({action:z.literal('rooms'),ids:z.array(id).max(100).default([])}),
  z.object({action:z.literal('join'),id,mic:z.boolean(),cam:z.boolean()}),
  z.object({action:z.literal('push'),id,sdp,tracks:z.array(z.object({mid:z.string().max(10),name,kind:z.enum(['audio','video','screen'])})).min(1).max(4)}),
  z.object({action:z.literal('pull'),id,tracks:z.array(z.object({sessionId:z.string().max(100),name})).min(1).max(60)}),
@@ -35,6 +36,24 @@ export async function POST(request:Request){
   if(b.action==='room_new'){
    const {data,error}=await db.from('zarn_meet_rooms').insert({title:b.title,created_by:me.user_id}).select('id').single();
    return error?fail('Could not start the meeting.',500):Response.json({id:data.id});
+  }
+  // The Meetings page: quick meetings I started, was invited to or joined in the last 14 days, and who is in each one right now.
+  // "ids" are scheduled-meeting runs the page is showing, so they can be marked live too.
+  if(b.action==='rooms'){
+   const since=new Date(Date.now()-14*86_400_000).toISOString();
+   const [a,i,pe]=await Promise.all([
+    db.from('zarn_meet_rooms').select('id').eq('created_by',me.user_id).gte('created_at',since),
+    db.from('zarn_meet_invites').select('room_id').eq('user_id',me.user_id).gte('created_at',since),
+    db.from('zarn_meet_peers').select('room_id').eq('user_id',me.user_id).gte('joined_at',since)]);
+   const rid=[...new Set([...(a.data??[]).map(x=>x.id as string),...(i.data??[]).map(x=>x.room_id as string),...(pe.data??[]).map(x=>x.room_id as string)])].slice(0,200);
+   const {data:rs}=rid.length?await db.from('zarn_meet_rooms').select('id,title,created_by,created_at,run_id').in('id',rid).is('run_id',null).order('created_at',{ascending:false}).limit(30):{data:[]};
+   // Channel calls also have rooms; they belong on the Calls page, not here.
+   const {data:calls}=(rs??[]).length?await db.from('zarn_calls').select('id').in('id',(rs??[]).map(r=>r.id)):{data:[]};
+   const isCall=new Set((calls??[]).map(c=>c.id as string)),list=(rs??[]).filter(r=>!isCall.has(r.id));
+   const all=[...new Set([...list.map(r=>r.id as string),...b.ids])];
+   const {data:live}=all.length?await db.from('zarn_meet_peers').select('room_id,user_id').in('room_id',all).is('left_at',null).gte('seen_at',new Date(Date.now()-LIVE_MS).toISOString()):{data:[]};
+   const inRoom:Record<string,string[]>={};for(const x of live??[])(inRoom[x.room_id as string]??=[]).push(x.user_id as string);
+   return Response.json({rooms:list.map(r=>({id:r.id,title:r.title,created_by:r.created_by,created_at:r.created_at,live:inRoom[r.id as string]??[]})),live:inRoom});
   }
   // A scheduled meeting's room shares its run's id and is made the first time someone opens it.
   const room=await roomOf(db,b.id);if(!room)return fail('This meeting doesn’t exist.',404);
