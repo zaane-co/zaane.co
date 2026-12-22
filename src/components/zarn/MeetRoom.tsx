@@ -188,8 +188,7 @@ export default function MeetRoom({id,minimized,onPhase}:{id:string;minimized?:bo
     <button type="button" className={`zmr-btn${cam?'':' is-off'}`} aria-label={cam?'Camera off':'Camera on'} disabled={!local?.getVideoTracks().length} onClick={()=>setCam(v=>!v)}>{cam?<Video size={20}/>:<VideoOff size={20}/>}</button></div>
    {err&&<p className="zb-err is-flush" role="alert">{err}</p>}
    <button type="button" className="zn-btn is-primary zmr-join" disabled={phase==='joining'||!local} onClick={()=>void join()}>{phase==='joining'?<><Loader2 size={16} className="zn-spin"/>Joining…</>:'Join now'}</button>
-   {canAdd&&<button type="button" className="zn-btn" onClick={()=>setAdding(true)}><UserPlus size={15}/>Add people</button>}
-   {policyUi}
+   {(canAdd||policyUi)&&<div className="zmr-actions">{canAdd&&<button type="button" className="zn-btn" onClick={()=>setAdding(true)}><UserPlus size={15}/>Add people</button>}{policyUi}</div>}
   </div>{addUi}</div></div>;
 
  const others=peers.filter(p=>p.session_id!==mySid);

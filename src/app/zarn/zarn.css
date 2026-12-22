@@ -4799,3 +4799,10 @@ html.zn-selecting .zn-tabbar{transform:translateY(110%);pointer-events:none}
 .zmr-perm-back{position:fixed;inset:0;z-index:30}
 .zmr-perm{position:absolute;top:calc(100% + 8px);right:0;z-index:31;width:260px;max-height:60vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid #3f3f46;border-radius:14px;background:#18181b;box-shadow:0 12px 40px rgba(0,0,0,.5)}
 .zmr-perm ul{list-style:none;margin:0;padding:8px 0 0;border-top:1px solid #27272a;display:flex;flex-direction:column;gap:8px}.zmr-perm small{color:#a1a1aa}
+
+/* lobby: one centred column next to the preview, controls in tidy rows */
+.zmr-lobby-side{width:100%;max-width:380px;justify-self:center;gap:16px}
+.zmr-lobby-side .zmr-row{flex-wrap:nowrap}
+.zmr-lobby-side .zmr-join{align-self:stretch;width:100%;justify-content:center}
+.zmr-actions{display:flex;gap:10px;align-items:stretch}.zmr-actions>.zn-btn:first-child:not(.zmr-ic){flex:1;justify-content:center}
+.zmr-actions .zmr-ic{flex-shrink:0}.zmr-actions .zmr-perm{top:auto;bottom:calc(100% + 8px);right:0}
