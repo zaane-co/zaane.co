@@ -131,7 +131,9 @@ export async function POST(request:Request){
  if(b.action==='out'){
   const open=await openOf(db,me.user_id);
   if(open){
-   if(Date.now()-Date.parse(open.clock_in)>MAX_ENTRY_HOURS*36e5)return fail('This session has been open for over 24 hours, so the time may be wrong. Tap the pencil on it, set the time you really finished, and it will close.');
+   // Left running for days: with "count time only while ZARN is open" the hours spent away are already left out, so it can simply be closed.
+   // Without that setting nothing says how long they really worked, so an admin has to correct it first.
+   if(Date.now()-Date.parse(open.clock_in)>MAX_ENTRY_HOURS*36e5&&(await settingsOf(db)).away_mode!=='pause')return fail('This session has been open for over 24 hours, so the time may be wrong. Ask an admin to correct it.');
    await settle(db,open,nowIso);
    const settings=await settingsOf(db);
    const today=dayKey(Date.now()),{tasks:due,doneAlready}=await wrapList(db,me.user_id),byId=new Map(due.map(t=>[t.id,t]));
