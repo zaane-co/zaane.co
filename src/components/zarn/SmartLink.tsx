@@ -2,6 +2,7 @@
 import {Fragment,useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {useRouter} from 'next/navigation';
+import {zarnPath} from '@/lib/zarn-links';
 import {ArrowUpRight} from 'lucide-react';
 import {loadPreview,type P} from './LinkPreview';
 
@@ -16,7 +17,7 @@ export default function SmartLink({href,children,className}:{href:string;childre
  const a=useRef<HTMLAnchorElement|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const [pos,setPos]=useState<{x:number;y:number;below:boolean;host:Element}|null>(null),[p,setP]=useState<P|null>(null);
  // The path inside ZARN if this link points at ZARN itself, else null.
- const ownPath=()=>{try{const u=new URL(href,window.location.href);return u.origin===window.location.origin&&/^\/zarn(\/|$)/.test(u.pathname)?u.pathname+u.search+u.hash:null;}catch{return null;}};
+ const ownPath=()=>zarnPath(href);
  const stop=()=>{if(timer.current)clearTimeout(timer.current);timer.current=null;};
  useEffect(()=>stop,[]);
  const show=()=>{

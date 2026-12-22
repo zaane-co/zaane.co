@@ -19,6 +19,7 @@ const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('renegotiate'),id,sdp}),
  z.object({action:z.literal('beat'),id,mic:z.boolean(),cam:z.boolean(),hand:z.boolean(),drop:z.array(name).max(4).optional()}),
  z.object({action:z.literal('leave'),id}),
+ z.object({action:z.literal('settings'),id,members_can_invite:z.boolean()}),
  z.object({action:z.literal('invite'),id,user_ids:z.array(z.string().uuid()).min(1).max(50)}),
 ]);
 type Track={name:string;kind:'audio'|'video'|'screen'};
@@ -39,15 +40,25 @@ export async function POST(request:Request){
   const room=await roomOf(db,b.id);if(!room)return fail('This meeting doesn’t exist.',404);
   if(b.action==='room'){const {data:call}=await db.from('zarn_calls').select('id').eq('id',room.id).maybeSingle();
    const {data:inv}=await db.from('zarn_meet_invites').select('user_id').eq('room_id',room.id).order('created_at'); // empty until the invites table exists
-   return Response.json({room:{id:room.id,title:room.title,ended:!!room.ended_at,call:!!call,invited:(inv??[]).map(x=>x.user_id as string)}});}
+   return Response.json({room:{id:room.id,title:room.title,ended:!!room.ended_at,call:!!call,invited:(inv??[]).map(x=>x.user_id as string),host:room.created_by===me.user_id,open:!!room.members_can_invite}});}
+  // The host decides whether other people in the meeting may add people.
+  if(b.action==='settings'){
+   if(room.created_by!==me.user_id)return fail('Only the person who made this meeting can change that.',403);
+   const {error}=await db.from('zarn_meet_rooms').update({members_can_invite:b.members_can_invite}).eq('id',room.id);
+   return error?fail('Could not save that setting.',500):Response.json({ok:true});
+  }
   const {data:mine}=await db.from('zarn_meet_peers').select('session_id,tracks').eq('room_id',room.id).eq('user_id',me.user_id).maybeSingle();
   // Add people to the meeting right now: each gets a message with the link from you, and a notification on their devices.
   if(b.action==='invite'){
-   if(room.created_by!==me.user_id&&!mine)return fail('Only people in the meeting can add others.',403);
-   const ids=[...new Set(b.user_ids)].filter(u=>u!==me.user_id);
+   const host=room.created_by===me.user_id;
+   if(!host&&!(room.members_can_invite&&mine))return fail(mine?'Only the person who made this meeting can add people.':'Join the meeting first.',403);
+   // Skip people who are already in the room right now, so nobody is pinged for a meeting they are in.
+   const {data:live}=await db.from('zarn_meet_peers').select('user_id').eq('room_id',room.id).is('left_at',null).gte('seen_at',new Date(Date.now()-LIVE_MS).toISOString());
+   const inRoom=new Set((live??[]).map(x=>x.user_id as string));
+   const ids=[...new Set(b.user_ids)].filter(u=>u!==me.user_id&&!inRoom.has(u));
    const {data:ok}=await db.from('zarn_members').select('user_id').in('user_id',ids).is('deactivated_at',null).eq('account_type','member');
    const to=(ok??[]).map(x=>x.user_id as string);
-   if(!to.length)return fail('Pick at least one teammate.');
+   if(!to.length)return fail('Those people are already in the meeting, or can’t be invited.');
    const text=`${me.display_name} is inviting you to join "${room.title}" now.\nJoin: ${roomLink(room.id)}`;
    await db.from('zarn_meet_invites').upsert(to.map(u=>({room_id:room.id,user_id:u,invited_by:me.user_id})),{onConflict:'room_id,user_id'});
    for(const u of to){const ch=await dmWith(me.user_id,u).catch(()=>undefined);if(ch)await db.from('zarn_messages').insert({channel_id:ch,user_id:me.user_id,body:text,attachments:[]});}
@@ -101,7 +112,7 @@ export async function POST(request:Request){
  return fail('Invalid request');
 }
 async function roomOf(db:ReturnType<typeof serviceClient>,rid:string){
- const {data:r}=await db.from('zarn_meet_rooms').select('id,title,ended_at,created_by').eq('id',rid).maybeSingle();
+ const {data:r}=await db.from('zarn_meet_rooms').select('*').eq('id',rid).maybeSingle();
  if(r)return r;
  const {data:run}=await db.from('zarn_meeting_runs').select('id,cancelled_at,meeting:zarn_meetings(title,organizer_id)').eq('id',rid).maybeSingle();
  if(!run){
@@ -110,12 +121,12 @@ async function roomOf(db:ReturnType<typeof serviceClient>,rid:string){
   const ch=call?.channel as unknown as {name:string|null;kind:string}|null;
   if(!call||!['ringing','active'].includes(call.status)||!ch||!['public','private','project'].includes(ch.kind))return null;
   await db.from('zarn_meet_rooms').upsert({id:call.id,title:ch.name?`Call in #${ch.name}`:'Team call',created_by:call.caller_id},{onConflict:'id',ignoreDuplicates:true});
-  const {data:made}=await db.from('zarn_meet_rooms').select('id,title,ended_at,created_by').eq('id',rid).maybeSingle();
+  const {data:made}=await db.from('zarn_meet_rooms').select('*').eq('id',rid).maybeSingle();
   return made;
  }
  if(run.cancelled_at)return null;
  const m=run.meeting as unknown as {title:string;organizer_id:string}|null;
  await db.from('zarn_meet_rooms').upsert({id:run.id,title:m?.title??'Meeting',run_id:run.id,created_by:m?.organizer_id??null},{onConflict:'id',ignoreDuplicates:true});
- const {data:made}=await db.from('zarn_meet_rooms').select('id,title,ended_at,created_by').eq('id',rid).maybeSingle();
+ const {data:made}=await db.from('zarn_meet_rooms').select('*').eq('id',rid).maybeSingle();
  return made;
 }
