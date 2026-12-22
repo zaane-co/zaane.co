@@ -23,7 +23,7 @@ async function api<T>(body:object){const r=await fetch('/api/zarn/meetings',{met
 export default function Meetings(){
  const {me,people}=useZarn(),confirm=useConfirm(),params=useSearchParams();
  const [data,setData]=useState<{meetings:M[];items:Item[]}|null>(null),[err,setErr]=useState(params.get('error')?'Zoho didn’t connect. Try again.':''),[code,setCode]=useState('');
- const [creating,setCreating]=useState(false),[showPast,setShowPast]=useState(false),[tab,setTab]=useState<'schedule'|'history'>('schedule');
+ const [creating,setCreating]=useState(false),[tab,setTab]=useState<'schedule'|'history'>('schedule');
  const load=useCallback(async()=>{try{setData(await api({action:'list'}));}catch(e){setErr((e as Error).message);setData({meetings:[],items:[]});}},[]);
  useEffect(()=>{void (async()=>{await load();})();},[load]);
  // Meet now: a room straight away, its link ready to share.
@@ -46,7 +46,7 @@ export default function Meetings(){
  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),60_000);return()=>clearInterval(t);},[]);
  const sorted=(data?.items??[]).filter(i=>byId.has(i.meeting_id)).sort((a,b)=>a.at.localeCompare(b.at));
  const end=(i:Item)=>new Date(i.at).getTime()+(byId.get(i.meeting_id)!.duration_min)*60_000;
- const upcoming=sorted.filter(i=>end(i)>=now),past=sorted.filter(i=>end(i)<now).reverse();
+ const upcoming=sorted.filter(i=>end(i)>=now);
  const groups=(list:Item[])=>{const g=new Map<string,Item[]>();for(const i of list){const k=day(i.at);g.set(k,[...(g.get(k)??[]),i]);}return [...g.entries()];};
  const fail=(e:unknown)=>{setErr((e as Error).message);setCode((e as {code?:string}).code??'');};
 
@@ -88,12 +88,10 @@ export default function Meetings(){
     <div className="zmt-main"><b>{r.title}{n>0&&<span className="zmt-live"><i/>Live · {n} in it</span>}</b><small>{mineHost?'You started it':`Started by ${people[r.created_by??'']?.display_name??'a teammate'}`}{n===0?' · Not running':''}</small></div>
     <div className="zmt-people">{r.live.slice(0,5).map(u=><Avatar key={u} m={people[u]} size={24}/>)}</div>
     <div className="zmt-acts"><Link className="zn-btn is-primary" href={`/zarn/meet/${r.id}`}><Video size={15}/>Join</Link></div></li>;})}</ul></section>}
-  {tab==='schedule'&&(data===null?<p className="zn-note zmt-pad">Loading…</p>:!upcoming.length&&!past.length&&!liveRooms.length?<div className="zn-empty-state"><h2>No meetings yet</h2><p>Set one up and everyone you invite gets the link in their DMs, a push and email. Or press Meet now to start one straight away.</p>
+  {tab==='schedule'&&(data===null?<p className="zn-note zmt-pad">Loading…</p>:!upcoming.length&&!liveRooms.length?<div className="zn-empty-state"><h2>No upcoming meetings</h2><p>Past meetings are in the History tab. Set one up and everyone you invite gets the link in their DMs, a push and email. Or press Meet now to start one straight away.</p>
    <button type="button" className="zn-btn is-primary" onClick={()=>setCreating(true)}><Plus size={15}/>New meeting</button></div>:<>
    {upcoming.length?groups(upcoming).map(([d,list])=><section key={d} className="zmt-day"><h3>{d===day(new Date(now).toISOString())?`Today · ${d}`:d}</h3><ul>{list.map(i=>row(i))}</ul></section>)
     :<p className="zn-note zmt-pad">Nothing coming up.</p>}
-   {past.length>0&&<section className="zmt-day"><button type="button" className="zmt-pasttoggle" onClick={()=>setShowPast(v=>!v)}>{showPast?'Hide':'Show'} past meetings ({past.length})</button>
-    {showPast&&groups(past).map(([d,list])=><div key={d}><h3>{d}</h3><ul>{list.map(i=>row(i,true))}</ul></div>)}</section>}
   </>)}
   {creating&&<NewMeeting onClose={()=>setCreating(false)} onDone={r=>{setCreating(false);if(r)fail(r);void load();if(!r)window.dispatchEvent(new CustomEvent('zarn-toast',{detail:'Meeting set up'}));}}/>}
  </div></div>;
