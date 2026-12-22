@@ -4788,3 +4788,5 @@ html.zn-selecting .zn-tabbar{transform:translateY(110%);pointer-events:none}
 .zmt-live>i{width:7px;height:7px;border-radius:50%;background:#22c55e;animation:zmt-pulse 1.4s ease-in-out infinite}
 @keyframes zmt-pulse{50%{opacity:.35}}
 .zmt-row.is-live{box-shadow:inset 3px 0 0 #22c55e}
+
+.zmt-row.is-ended{opacity:.7}
