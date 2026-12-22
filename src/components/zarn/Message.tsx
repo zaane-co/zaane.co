@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
-import {Bookmark,Hash,ListPlus,Phone,Check,CheckCheck,ChevronLeft,ChevronRight,Clock3,Download,FileText,MessageSquareText,Pencil,Pin,SmilePlus,Trash2,TrendingUp,Receipt,UserPlus,X} from 'lucide-react';
+import {Video,Bookmark,Hash,ListPlus,Phone,Check,CheckCheck,ChevronLeft,ChevronRight,Clock3,Download,FileText,MessageSquareText,Pencil,Pin,SmilePlus,Trash2,TrendingUp,Receipt,UserPlus,X} from 'lucide-react';
 import {quickReactions,zarnApi,type ZMessage,type ZReaction} from '@/lib/zarn';
 import {money} from '@/lib/crm';
 import {useZarn} from './ZarnProvider';
@@ -13,7 +13,7 @@ import VoicePlayer from './VoicePlayer';
 import AddToTask from './AddToTask';
 import {useConfirm} from './ConfirmProvider';
 import LinkPreview,{firstLink} from './LinkPreview';
-import {zarnPath} from '@/lib/zarn-links';
+import {zarnPath,meetRoomPath} from '@/lib/zarn-links';
 import DriveCard,{driveLink} from './DriveCard';
 import {Avatar,StatusMark,renderBody,timeOf,tokensToText,textToTokens} from './format';
 
@@ -71,7 +71,8 @@ export default function Message({m,reactions,compact,inThread,onThread,receipt}:
    {editing?<div className="zn-edit"><textarea autoFocus value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void saveEdit();}if(e.key==='Escape')setEditing(false);}}/><div><button type="button" onClick={()=>setEditing(false)}>Cancel</button><button type="button" className="is-primary" onClick={()=>void saveEdit()}>Save</button></div></div>
     :m.body&&<div className="zn-body" onClick={e=>{const u=(e.target as HTMLElement).closest<HTMLElement>('[data-uid]')?.dataset.uid;if(u)profile(u);}}>{renderBody(m.body,people,me.user_id)}{m.edited_at&&<span className="zn-edited"> (edited)</span>}</div>}
    {m.body&&!m.deleted_at&&!editing&&m.kind==='user'&&(()=>{const u=firstLink(m.body);if(!u)return null;const dl=driveLink(u);if(dl)return <DriveCard url={u} target={dl}/>;
-   return zarnPath(u)?null:<LinkPreview url={u}/>; /* our own pages (meeting invites) get no web preview card; the link opens in the app */})()}
+   const own=zarnPath(u);if(own&&meetRoomPath(own))return <Link href={own} className="zn-meetcard"><span><Video size={16}/></span><b>Meeting</b><em>Join</em></Link>;
+   return own?null:<LinkPreview url={u}/>; /* our own pages (meeting invites) get no web preview card; the link opens in the app */})()}
    {m.kind==='crm'&&<CrmEvent m={m}/>}
    {m.kind!=='crm'&&m.lead_id&&<LeadCard id={m.lead_id}/>}
    {m.attachments.length>0&&<div className="zn-files">{m.attachments.map((a,i)=>a.type.startsWith('image/')

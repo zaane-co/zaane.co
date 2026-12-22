@@ -57,7 +57,7 @@ export default function Meetings(){
    </div>
    <div className="zmt-people">{m.people.slice(0,5).map(u=><Avatar key={u} m={people[u]} size={24}/>)}{m.people.length>5&&<em>+{m.people.length-5}</em>}</div>
    <div className="zmt-acts">
-    {!i.cancelled&&!old&&(i.join?(i.join.includes('/zarn/meet/')&&i.run_id?<Link className={`zn-btn${live?' is-primary':''}`} href={`/zarn/meet/${i.run_id}`}><Video size={15}/>Join</Link>
+    {!i.cancelled&&!old&&(i.join?(/\/zarn\/(meet|m)\//.test(i.join)&&i.run_id?<Link className={`zn-btn${live?' is-primary':''}`} href={`/zarn/meet/${i.run_id}`}><Video size={15}/>Join</Link>
      :<a className={`zn-btn${live?' is-primary':''}`} href={host&&i.start?i.start:i.join} target="_blank" rel="noopener"><Video size={15}/>{host?'Start':'Join'}</a>)
      :i.error&&host?<button type="button" className="zn-btn" onClick={()=>void retry(i)}><RotateCw size={15}/>Try again</button>:<span className="zmt-note">Room opens 2 days before</span>)}
     {!i.cancelled&&!old&&(host||me.zarnAdmin)&&<details className="zmt-more"><summary className="zn-btn">Cancel</summary>

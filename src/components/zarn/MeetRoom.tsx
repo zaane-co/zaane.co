@@ -1,7 +1,8 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
-import {Hand,Link2,Mic,UserPlus,MicOff,MonitorUp,MonitorX,PhoneOff,Users,Video,VideoOff,Loader2,CalendarDays} from 'lucide-react';
+import {useRouter} from 'next/navigation';
+import {Hand,Link2,Mic,UserPlus,MicOff,MonitorUp,MonitorX,PhoneOff,Users,Video,VideoOff,Loader2,CalendarDays,ArrowLeft} from 'lucide-react';
 import {useZarn} from './ZarnProvider';
 import {PeoplePicker} from './Dialogs';
 import {Avatar} from './format';
@@ -36,6 +37,7 @@ function RemoteAudio({stream}:{stream:MediaStream}){
 }
 
 export default function MeetRoom({id,minimized,onPhase}:{id:string;minimized?:boolean;onPhase?:(p:string)=>void}){
+ const router=useRouter();
  const {me,people:byId}=useZarn();
  const [phase,setPhase]=useState<'lobby'|'joining'|'in'|'left'>('lobby'),[title,setTitle]=useState(''),[err,setErr]=useState(''),[missing,setMissing]=useState(false);
  const [mic,setMic]=useState(true),[cam,setCam]=useState(true),[hand,setHand]=useState(false),[sharing,setSharing]=useState(false),[people,setPeople]=useState(false),[copied,setCopied]=useState(false);
@@ -167,7 +169,7 @@ export default function MeetRoom({id,minimized,onPhase}:{id:string;minimized?:bo
  if(phase==='left')return <div className="zn-page"><div className="zmr-center"><h2>You left {title||'the meeting'}</h2><div className="zmr-row"><button type="button" className="zn-btn is-primary" onClick={()=>{setPeers([]);setRemotes({});pulled.current.clear();mids.current.clear();setPhase('lobby');}}>Rejoin</button><Link className="zn-btn" href="/zarn/meetings">Meetings</Link></div></div></div>;
  if(phase!=='in')return <div className="zn-page"><div className="zmr-lobby">
   <div className="zmr-preview"><Tile peer={meP} stream={local} kind="cam" self mirror/></div>
-  <div className="zmr-lobby-side"><h1>{title||'Meeting'}</h1><p>Check your camera and mic, then join.</p>
+  <div className="zmr-lobby-side"><button type="button" className="zn-btn zmr-back" onClick={()=>{if(window.history.length>1)router.back();else router.push('/zarn/meetings');}}><ArrowLeft size={15}/>Back</button><h1>{title||'Meeting'}</h1><p>Check your camera and mic, then join.</p>
    {invitedUi}
    <div className="zmr-row"><button type="button" className={`zmr-btn${mic?'':' is-off'}`} aria-label={mic?'Mute':'Unmute'} onClick={()=>setMic(v=>!v)}>{mic?<Mic size={20}/>:<MicOff size={20}/>}</button>
     <button type="button" className={`zmr-btn${cam?'':' is-off'}`} aria-label={cam?'Camera off':'Camera on'} disabled={!local?.getVideoTracks().length} onClick={()=>setCam(v=>!v)}>{cam?<Video size={20}/>:<VideoOff size={20}/>}</button></div>
@@ -184,7 +186,7 @@ export default function MeetRoom({id,minimized,onPhase}:{id:string;minimized?:bo
  return <div className="zn-page zmr">
   <header className="zmr-top"><div><b>{title}</b><small>{n} in the meeting</small></div>
    {invitedUi}
-   <div className="zmr-top-acts">{policyUi}{canAdd&&<button type="button" className="zn-btn" onClick={()=>setAdding(true)}><UserPlus size={15}/>Add people</button>}<button type="button" className="zn-btn" onClick={()=>{void navigator.clipboard.writeText(`${location.origin}/zarn/meet/${id}`);setCopied(true);setTimeout(()=>setCopied(false),1800);}}><Link2 size={15}/>{copied?'Link copied':'Copy link'}</button></div></header>
+   <div className="zmr-top-acts">{policyUi}{canAdd&&<button type="button" className="zn-btn" onClick={()=>setAdding(true)}><UserPlus size={15}/>Add people</button>}<button type="button" className="zn-btn" onClick={()=>{void navigator.clipboard.writeText(`${location.origin}/zarn/m/${id.slice(0,8)}`);setCopied(true);setTimeout(()=>setCopied(false),1800);}}><Link2 size={15}/>{copied?'Link copied':'Copy link'}</button></div></header>
   {addUi}
   <div className={`zmr-stage${screens.length?' has-screen':''}`}>
    {screens.length>0&&<div className="zmr-screen"><Tile peer={screens[0]} stream={remotes[screens[0].session_id]?.screen??null} kind="screen"/></div>}

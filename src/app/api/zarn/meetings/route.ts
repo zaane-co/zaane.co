@@ -33,7 +33,7 @@ export async function POST(request:Request){
     .gte('starts_at',new Date(Date.now()-90*60_000).toISOString()).lte('starts_at',new Date(Date.now()+5*60_000).toISOString());
    const soon=(runs??[]).flatMap(r=>{const m=r.meeting as unknown as {title:string;duration_min:number;cancelled_at:string|null}|null;
     if(!m||m.cancelled_at||Date.now()>Date.parse(r.starts_at)+m.duration_min*60_000/2)return [];
-    return [{id:r.id,title:m.title,at:r.starts_at,href:String(r.join_link??'').includes('/zarn/meet/')?`/zarn/meet/${r.id}`:r.join_link}];});
+    return [{id:r.id,title:m.title,at:r.starts_at,href:/\/zarn\/(meet|m)\//.test(String(r.join_link??''))?`/zarn/meet/${r.id}`:r.join_link}];});
    return Response.json({soon});
   }
   if(b.action==='list'){

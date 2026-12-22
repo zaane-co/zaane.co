@@ -17,7 +17,7 @@ export async function POST(request:Request){
   if(!claimed)continue;
   const {data:ppl}=await db.from('zarn_meeting_people').select('user_id').eq('meeting_id',r.meeting_id);
   const mins=Math.max(0,Math.round((Date.parse(r.starts_at)-now)/60_000));
-  const inApp=String(r.join_link??'').includes('/zarn/meet/');
+  const inApp=/\/zarn\/(meet|m)\//.test(String(r.join_link??''));
   await pushTo((ppl??[]).map(p=>p.user_id),{title:mins?`${m.title} starts in ${mins} min`:`${m.title} is starting`,body:'Tap to join',tag:`meeting-${r.id}`,url:inApp?`/zarn/meet/${r.id}`:'/zarn/meetings'}).catch(()=>0);
   sent++;
  }

@@ -58,7 +58,7 @@ export async function organizerAccount(userId:string){
 // Checks the organiser can create Zoho meetings, before anything is saved.
 export async function checkOrganizer(_userId:string){void _userId;}
 // Each occurrence's room shares its run's id.
-export const roomLink=(runId:string)=>`${emailBase()}/zarn/meet/${runId}`; // never a localhost link, even when triggered from dev
+export const roomLink=(runId:string)=>`${emailBase()}/zarn/m/${runId.slice(0,8)}`; // short link // never a localhost link, even when triggered from dev
 
 async function createLink(a:MailAccount,m:Meeting,start:number){
  const {org,user}=await ids(a);
