@@ -73,8 +73,8 @@ export default function Drive(){
   type R=Record<string,unknown>;
   const all:Item[]=[
    ...((f.data??[]) as R[]).map(x=>({kind:'folder' as const,id:x.id as string,name:x.name as string,owner_id:x.owner_id as string,drive:x.drive as DriveKind,lead_id:x.lead_id as string|null,folder_id:x.parent_id as string|null,trashed_at:x.trashed_at as string|null,updated_at:x.updated_at as string,shared:sharedFolders.has(x.id as string)||x.access==='restricted',toMe:toMeFolders.has(x.id as string),restricted:x.access==='restricted',color:x.color as string|null})),
-   ...((d.data??[]) as R[]).map(x=>({kind:'doc' as const,id:x.id as string,name:(x.title as string)||'Untitled',owner_id:x.owner_id as string,drive:x.drive as DriveKind,lead_id:x.lead_id as string|null,folder_id:x.folder_id as string|null,trashed_at:x.trashed_at as string|null,updated_at:x.updated_at as string,shared:sharedDocs.has(x.id as string)||x.visibility==='team',sheet:x.kind==='sheet',form:x.kind==='form',slides:x.kind==='slides',opened:opened.get(`doc:${x.id}`)})),
-   ...((fl.data??[]) as R[]).map(x=>({kind:'file' as const,id:x.id as string,name:x.name as string,owner_id:x.owner_id as string,drive:x.drive as DriveKind,lead_id:x.lead_id as string|null,folder_id:x.folder_id as string|null,trashed_at:x.trashed_at as string|null,updated_at:x.updated_at as string,size:x.size as number,type:x.type as string,shared:sharedFiles.has(x.id as string),opened:opened.get(`file:${x.id}`)})),
+   ...((d.data??[]) as R[]).map(x=>({kind:'doc' as const,id:x.id as string,name:(x.title as string)||'Untitled',owner_id:x.owner_id as string,drive:x.drive as DriveKind,lead_id:x.lead_id as string|null,folder_id:x.folder_id as string|null,trashed_at:x.trashed_at as string|null,updated_at:x.updated_at as string,shared:sharedDocs.has(x.id as string)||x.visibility==='team',toMe:sharedDocs.has(x.id as string),sheet:x.kind==='sheet',form:x.kind==='form',slides:x.kind==='slides',opened:opened.get(`doc:${x.id}`)})),
+   ...((fl.data??[]) as R[]).map(x=>({kind:'file' as const,id:x.id as string,name:x.name as string,owner_id:x.owner_id as string,drive:x.drive as DriveKind,lead_id:x.lead_id as string|null,folder_id:x.folder_id as string|null,trashed_at:x.trashed_at as string|null,updated_at:x.updated_at as string,size:x.size as number,type:x.type as string,shared:sharedFiles.has(x.id as string),toMe:sharedFiles.has(x.id as string),opened:opened.get(`file:${x.id}`)})),
   ];
   setItems(all);setStars(new Set(((s.data??[]) as {kind:string;item_id:string}[]).map(x=>`${x.kind}:${x.item_id}`)));
  },[db,me.user_id]);
@@ -102,7 +102,10 @@ export default function Drive(){
  const shown=useMemo(()=>{
   if(!items)return [];
   let r:Item[];
-  if(q.trim())r=items.filter(i=>alive(i)&&(i.name.toLowerCase().includes(q.trim().toLowerCase())||(i.kind==='doc'&&hits.has(i.id))));
+  // Other people's things in the Team drive only turn up in a search while you are inside the Team drive, or when they are yours or shared with you.
+  const mine=(i:Item)=>{let f:string|null=i.folder_id,h=0;while(f&&h<50){const p=byId.get(f);if(!p)return false;if(p.toMe||p.owner_id===me.user_id)return true;f=p.folder_id;h++;}return false;};
+  const seen=(i:Item)=>i.drive!=='team'||place?.drive==='team'||i.owner_id===me.user_id||!!i.toMe||mine(i);
+  if(q.trim())r=items.filter(i=>alive(i)&&seen(i)&&(i.name.toLowerCase().includes(q.trim().toLowerCase())||(i.kind==='doc'&&hits.has(i.id))));
   else if(list==='trash')r=items.filter(i=>i.trashed_at&&!buried(i));
   else if(list==='recent')r=items.filter(i=>i.kind!=='folder'&&alive(i)&&(i.opened||i.owner_id===me.user_id)).sort((a,b)=>(b.opened??b.updated_at).localeCompare(a.opened??a.updated_at)).slice(0,60);
   else if(list==='starred')r=items.filter(i=>stars.has(`${i.kind}:${i.id}`)&&alive(i));

@@ -83,8 +83,19 @@ export function SearchDialog({onClose,channelId}:{onClose:()=>void;channelId?:st
   const s=q.trim();if(s.length<2)return;
   const t=setTimeout(async()=>{setBusy(true);const term=s.replace(/[%_,()]/g,'');const {data}=await db.from('zarn_messages').select('*').ilike('body',`%${term}%`).match(here?{channel_id:here}:{}).is('deleted_at',null).order('created_at',{ascending:false}).limit(30);setRows((data??[]) as ZMessage[]);
    // Documents you can open, matched on title or text.
-   const {data:dd}=await db.from('zarn_docs').select('id,title,content').or(`title.ilike.%${term}%,content.ilike.%${term}%`).order('updated_at',{ascending:false}).limit(8);
-   setDocs(((dd??[]) as {id:string;title:string;content:string}[]).map(d=>{const text=d.content.replace(/<[^>]+>/g,' ').replace(/&nbsp;|&amp;|&lt;|&gt;|&quot;|&#39;/g,' ').replace(/\s+/g,' ').trim(),i=text.toLowerCase().indexOf(term.toLowerCase());return {id:d.id,title:d.title||'Untitled',snippet:i<0?text.slice(0,110):(i>40?'…':'')+text.slice(Math.max(0,i-40),i+90)};}));
+   const {data:dd0}=await db.from('zarn_docs').select('id,title,content,owner_id,drive,folder_id').or(`title.ilike.%${term}%,content.ilike.%${term}%`).order('updated_at',{ascending:false}).limit(40);
+   // Other people's documents in the Team drive are left out unless they are shared with you (or sit in a folder shared with you).
+   type DocHit={id:string;title:string;content:string;owner_id:string;drive:string;folder_id:string|null};
+   const all0=(dd0??[]) as DocHit[],foreign=all0.filter(d=>d.drive==='team'&&d.owner_id!==me.user_id);
+   let dd:DocHit[]=all0;
+   if(foreign.length){
+    const [{data:dm},{data:fm},{data:fl}]=await Promise.all([db.from('zarn_doc_members').select('doc_id').eq('user_id',me.user_id),db.from('zarn_drive_folder_members').select('folder_id').eq('user_id',me.user_id),db.from('zarn_drive_folders').select('id,parent_id,owner_id').limit(2000)]);
+    const mineDocs=new Set(((dm??[]) as {doc_id:string}[]).map(x=>x.doc_id)),shared=new Set(((fm??[]) as {folder_id:string}[]).map(x=>x.folder_id)),byF=new Map(((fl??[]) as {id:string;parent_id:string|null;owner_id:string}[]).map(x=>[x.id,x]));
+    const viaFolder=(id:string|null)=>{let f=id,h=0;while(f&&h<50){if(shared.has(f)||byF.get(f)?.owner_id===me.user_id)return true;f=byF.get(f)?.parent_id??null;h++;}return false;};
+    dd=all0.filter(d=>!(d.drive==='team'&&d.owner_id!==me.user_id)||mineDocs.has(d.id)||viaFolder(d.folder_id));
+   }
+   dd=dd.slice(0,8);
+   setDocs(dd.map(d=>{const text=d.content.replace(/<[^>]+>/g,' ').replace(/&nbsp;|&amp;|&lt;|&gt;|&quot;|&#39;/g,' ').replace(/\s+/g,' ').trim(),i=text.toLowerCase().indexOf(term.toLowerCase());return {id:d.id,title:d.title||'Untitled',snippet:i<0?text.slice(0,110):(i>40?'…':'')+text.slice(Math.max(0,i-40),i+90)};}));
    // Files shared in chats, matched on file name (recent 400 messages with attachments).
    const {data:fm}=await db.from('zarn_messages').select('*').neq('attachments','[]').match(here?{channel_id:here}:{}).is('deleted_at',null).order('created_at',{ascending:false}).limit(400);
    setFiles(((fm??[]) as ZMessage[]).flatMap(m=>(m.attachments??[]).filter(x=>x.name.toLowerCase().includes(term.toLowerCase())).map(x=>({m,a:x}))).slice(0,30));
