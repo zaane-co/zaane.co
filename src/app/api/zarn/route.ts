@@ -112,8 +112,11 @@ export async function POST(request:Request){
   }
   case 'channel_delete':{
    // Staff admins can delete any channel; otherwise only the person who created it (never auto-join or CRM feed channels).
-   const {data:c}=await admin.from('zarn_channels').select('kind,created_by,is_default,crm_feed').eq('id',b.id).maybeSingle();
-   if(!c||(c.kind!=='public'&&c.kind!=='private'))return fail('Channel not found.',404);
+   const {data:c}=await admin.from('zarn_channels').select('kind,created_by,is_default,crm_feed,dm_key').eq('id',b.id).maybeSingle();
+   // A group chat is a direct message between three or more people; a one-to-one conversation can never be deleted this way.
+   const group=c?.kind==='dm'&&String(c.dm_key??'').split(',').filter(Boolean).length>2;
+   if(!c||(c.kind!=='public'&&c.kind!=='private'&&!group))return fail('Channel not found.',404);
+   if(group&&!me.zarnAdmin)return fail('Only an admin can delete a group chat.',403);
    const staff=me.zarnAdmin;
    if(!staff&&(c.created_by!==me.user_id||c.is_default||c.crm_feed))return fail('Only an admin or the channel’s creator can delete it.',403);
    const {error}=await admin.from('zarn_channels').delete().eq('id',b.id);

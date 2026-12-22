@@ -56,7 +56,11 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
  const dmWith=new Set(dms.flatMap(c=>(c.dm_key??"").split(",")));
  const hasSelf=dms.some(c=>c.dm_key===z.me.user_id);
  const newPeople=guest?[]:Object.values(z.people).filter(p=>!p.deactivated_at&&(p.user_id===z.me.user_id?!hasSelf:!dmWith.has(p.user_id))).sort((a,b)=>a.user_id===z.me.user_id?-1:b.user_id===z.me.user_id?1:a.display_name.localeCompare(b.display_name));
- const [menu,setMenu]=useState(false),[dialog,setDialog]=useState<Dialog>(null),[collapsed,setCollapsed]=useState<Record<string,boolean>>({archivedclients:true});
+ const [menu,setMenu]=useState(false),[dialog,setDialog]=useState<Dialog>(null),[collapsed,setCollapsedRaw]=useState<Record<string,boolean>>({archivedclients:true});
+ // Remember which sidebar sections you collapsed or opened, on this device, so they stay that way after a reload or a new visit.
+ // eslint-disable-next-line react-hooks/set-state-in-effect -- read once on the client; reading it in the initial state would not match the server-rendered page
+ useEffect(()=>{try{const s=JSON.parse(localStorage.getItem('zarn_nav_collapsed')||'null');if(s&&typeof s==='object')setCollapsedRaw(c=>({...c,...s}));}catch{}},[]);
+ const setCollapsed=(fn:(c:Record<string,boolean>)=>Record<string,boolean>)=>setCollapsedRaw(c=>{const n=fn(c);try{localStorage.setItem('zarn_nav_collapsed',JSON.stringify(n));}catch{}return n;});
  const [newProject,setNewProject]=useState(false),[managingGroups,setManagingGroups]=useState(false),[clientQ,setClientQ]=useState(''),[profileId,setProfileId]=useState<string|null>(null),[quick,setQuick]=useState(false),[meMenu,setMeMenu]=useState(false),[prefs,setPrefs]=useState<null|'availability'|'notifications'|'appearance'>(null);
  useEffect(()=>{if(!profileId)return;const pop=()=>{if(!(history.state as {znProfile?:number}|null)?.znProfile)setProfileId(null);};window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop);},[profileId]);
  const router=useRouter();

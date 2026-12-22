@@ -226,7 +226,8 @@ function Details({c,pinned,onClose,onJump}:{c:ZChannel;pinned:ZMessage[];onClose
  const mine=membership[c.id];
  const saveTopic=async()=>{try{await zarnApi('/api/zarn',{action:'topic',id:c.id,topic});setMsg('Topic updated.');await z.reload();}catch(e){setMsg(e instanceof Error?e.message:'Could not save.');}};
  const staff=me.zarnAdmin;
- const canDelete=(c.kind==='public'||c.kind==='private')&&(staff||(c.created_by===me.user_id&&!c.is_default&&!c.crm_feed));
+ const isGroupChat=c.kind==='dm'&&(c.dm_key??'').split(',').filter(Boolean).length>2;
+ const canDelete=isGroupChat?staff:(c.kind==='public'||c.kind==='private')&&(staff||(c.created_by===me.user_id&&!c.is_default&&!c.crm_feed));
  const remove=async()=>{setDeleting(true);try{await zarnApi('/api/zarn',{action:'channel_delete',id:c.id});await z.reload();router.push('/zarn');}catch(e){setMsg(e instanceof Error?e.message:'Could not delete the channel.');setConfirmDel(false);}finally{setDeleting(false);}};
  const leave=async()=>{await db.from('zarn_channel_members').delete().eq('channel_id',c.id).eq('user_id',me.user_id);await z.reload();router.push('/zarn');};
  return <div className="zn-modal-scrim" onClick={onClose}><div className="zn-modal zn-modal-lg" role="dialog" aria-label="Channel details" onClick={e=>e.stopPropagation()}>
@@ -240,8 +241,8 @@ function Details({c,pinned,onClose,onJump}:{c:ZChannel;pinned:ZMessage[];onClose
    {mine&&<div className="zn-row"><button type="button" className="zn-btn" onClick={async()=>{await db.from('zarn_channel_members').update({muted:!mine.muted}).eq('channel_id',c.id).eq('user_id',me.user_id);await z.reload();}}>{mine.muted?<><Bell size={14}/>Unmute</>:<><BellOff size={14}/>Mute</>}</button><button type="button" className={`zn-btn${mine.starred?' is-on':''}`} onClick={async()=>{await db.from('zarn_channel_members').update({starred:!mine.starred}).eq('channel_id',c.id).eq('user_id',me.user_id);await z.reload();}}><Star size={14}/>{mine.starred?'Unstar':'Star'}</button>
     {!c.is_default&&<button type="button" className="zn-btn is-danger" onClick={()=>void leave()}>Leave channel</button>}</div>}
    {canDelete&&(confirmDel
-    ?<div className="zn-note"><p>Delete #{c.name} and every message in it? This can’t be undone.</p><div className="zn-row"><button type="button" className="zn-btn" disabled={deleting} onClick={()=>setConfirmDel(false)}>Cancel</button><button type="button" className="zn-btn is-danger" disabled={deleting} onClick={()=>void remove()}>{deleting?'Deleting…':'Yes, delete channel'}</button></div></div>
-    :<div className="zn-row"><button type="button" className="zn-btn is-danger" onClick={()=>setConfirmDel(true)}><Trash2 size={14}/>Delete channel</button></div>)}
+    ?<div className="zn-note"><p>Delete {isGroupChat?'this group chat':`#${c.name}`} and every message in it for everyone? This can’t be undone.</p><div className="zn-row"><button type="button" className="zn-btn" disabled={deleting} onClick={()=>setConfirmDel(false)}>Cancel</button><button type="button" className="zn-btn is-danger" disabled={deleting} onClick={()=>void remove()}>{deleting?'Deleting…':isGroupChat?'Yes, delete group':'Yes, delete channel'}</button></div></div>
+    :<div className="zn-row"><button type="button" className="zn-btn is-danger" onClick={()=>setConfirmDel(true)}><Trash2 size={14}/>{isGroupChat?'Delete group':'Delete channel'}</button></div>)}
   </div>
   :tab==='pins'?<div className="zn-modal-body">{pinned.length?pinned.map(m=><button key={m.id} type="button" className="zn-pin-row" onClick={()=>onJump(m.id)}><b>{people[m.user_id??'']?.display_name??'CRM'}</b><span>{renderBody(m.body.slice(0,240),people,me.user_id)}</span></button>):<p className="zn-note">Nothing pinned yet. Hover a message and click the pin.</p>}</div>
   :<div className="zn-modal-body">
