@@ -13,7 +13,7 @@ import VoicePlayer from './VoicePlayer';
 import AddToTask from './AddToTask';
 import {useConfirm} from './ConfirmProvider';
 import LinkPreview,{firstLink} from './LinkPreview';
-import {zarnPath,meetRoomPath} from '@/lib/zarn-links';
+import {zarnPath,meetRoomPath,openZarnPath} from '@/lib/zarn-links';
 import DriveCard,{driveLink} from './DriveCard';
 import {Avatar,StatusMark,renderBody,timeOf,tokensToText,textToTokens} from './format';
 
@@ -71,7 +71,7 @@ export default function Message({m,reactions,compact,inThread,onThread,receipt}:
    {editing?<div className="zn-edit"><textarea autoFocus value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void saveEdit();}if(e.key==='Escape')setEditing(false);}}/><div><button type="button" onClick={()=>setEditing(false)}>Cancel</button><button type="button" className="is-primary" onClick={()=>void saveEdit()}>Save</button></div></div>
     :m.body&&<div className="zn-body" onClick={e=>{const u=(e.target as HTMLElement).closest<HTMLElement>('[data-uid]')?.dataset.uid;if(u)profile(u);}}>{renderBody(m.body,people,me.user_id)}{m.edited_at&&<span className="zn-edited"> (edited)</span>}</div>}
    {m.body&&!m.deleted_at&&!editing&&m.kind==='user'&&(()=>{const u=firstLink(m.body);if(!u)return null;const dl=driveLink(u);if(dl)return <DriveCard url={u} target={dl}/>;
-   const own=zarnPath(u);if(own&&meetRoomPath(own)){const t=/join "(.+?)"/.exec(m.body)?.[1];return <div className="zn-meetcard"><span className="zn-meetcard-ic"><Video size={18}/></span><div><b>{t||'Video meeting'}</b><small>Opens in ZARN</small></div><Link href={own} className="zn-btn is-primary">Join</Link></div>;}
+   const own=zarnPath(u);if(own&&meetRoomPath(own)){const t=/join "(.+?)"/.exec(m.body)?.[1];return <div className="zn-meetcard"><span className="zn-meetcard-ic"><Video size={18}/></span><div><b>{t||'Video meeting'}</b><small>Opens in ZARN</small></div><JoinBtn path={own}/></div>;}
    return own?null:<LinkPreview url={u}/>; /* our own pages (meeting invites) get no web preview card; the link opens in the app */})()}
    {m.kind==='crm'&&<CrmEvent m={m}/>}
    {m.kind!=='crm'&&m.lead_id&&<LeadCard id={m.lead_id}/>}
@@ -116,6 +116,11 @@ export default function Message({m,reactions,compact,inThread,onThread,receipt}:
 }
 
 // A channel invitation posted in the DM: the invited person can accept or decline right here.
+// Join button on a meeting invite: shows "Joining…" at once and goes straight to the room.
+function JoinBtn({path}:{path:string}){
+ const router=useRouter(),[busy,setBusy]=useState(false);
+ return <button type="button" className="zn-btn is-primary" disabled={busy} onClick={()=>{setBusy(true);void openZarnPath(path,p=>router.push(p)).finally(()=>setTimeout(()=>setBusy(false),1500));}}>{busy?'Joining…':'Join'}</button>;
+}
 function InviteNote({m}:{m:ZMessage}){
  const {me,people,invites,reloadInvites,reload,membership}=useZarn(),router=useRouter(),[busy,setBusy]=useState(false);
  const ch=String(m.meta.channel??''),name=String(m.meta.name??'a channel'),by=people[String(m.meta.by??'')]?.display_name??'Someone',toMe=m.meta.to===me.user_id;

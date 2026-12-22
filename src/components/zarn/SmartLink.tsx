@@ -2,7 +2,7 @@
 import {Fragment,useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {useRouter} from 'next/navigation';
-import {zarnPath} from '@/lib/zarn-links';
+import {zarnPath,openZarnPath} from '@/lib/zarn-links';
 import {ArrowUpRight} from 'lucide-react';
 import {loadPreview,type P} from './LinkPreview';
 
@@ -33,7 +33,7 @@ export default function SmartLink({href,children,className}:{href:string;childre
 
  const showImage=!!p?.image;
  return <>
-  <a ref={a} href={href} target="_blank" rel="noopener noreferrer" className={className} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} onClick={e=>{e.stopPropagation();if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const p=ownPath();if(p){e.preventDefault();router.push(p);}}}>{children??href}</a>
+  <a ref={a} href={href} target="_blank" rel="noopener noreferrer" className={className} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} onClick={e=>{e.stopPropagation();if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const p=ownPath();if(p){e.preventDefault();void openZarnPath(p,x=>router.push(x));}}}>{children??href}</a>
   {pos&&p&&createPortal(
    <a className="zn-hover-card" href={href} target="_blank" rel="noopener noreferrer" style={{left:pos.x,top:pos.y,transform:pos.below?undefined:'translateY(-100%)'}} onMouseEnter={stop} onMouseLeave={hide}>
     {showImage&&<img src={p.image} alt="" referrerPolicy="no-referrer" loading="lazy" onError={e=>{e.currentTarget.style.display='none';}}/>}

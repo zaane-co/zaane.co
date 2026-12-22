@@ -13,6 +13,7 @@ const fail=(error:string,status=400)=>Response.json({error},{status});
 const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('room_new'),title:z.string().trim().min(1).max(200).default('Meeting')}),
  z.object({action:z.literal('room'),id}),
+ z.object({action:z.literal('resolve'),code:z.string().regex(/^[0-9a-f]{8}$/i)}),
  z.object({action:z.literal('history'),before:z.iso.datetime({offset:true}).optional(),everyone:z.boolean().default(false)}),
  z.object({action:z.literal('rooms'),ids:z.array(id).max(100).default([])}),
  z.object({action:z.literal('join'),id,mic:z.boolean(),cam:z.boolean()}),
@@ -42,6 +43,13 @@ export async function POST(request:Request){
   // "ids" are scheduled-meeting runs the page is showing, so they can be marked live too.
   // Meeting history: every meeting that actually took place (someone joined), newest first, 30 at a time.
   // Mine = I started it, was invited, or attended. Admins can switch to everyone's.
+  // Short meeting code (first 8 characters of the room id) to the full room id.
+  if(b.action==='resolve'){
+   const c=b.code.toLowerCase(),lo=`${c}-0000-0000-0000-000000000000`,hi=`${c}-ffff-ffff-ffff-ffffffffffff`;
+   const {data:r}=await db.from('zarn_meet_rooms').select('id').gte('id',lo).lte('id',hi).order('created_at',{ascending:false}).limit(1).maybeSingle();
+   const run=r?null:(await db.from('zarn_meeting_runs').select('id').gte('id',lo).lte('id',hi).is('cancelled_at',null).limit(1).maybeSingle()).data;
+   const id=r?.id??run?.id;return id?Response.json({id}):fail('This meeting doesn’t exist.',404);
+  }
   if(b.action==='history'){
    if(b.everyone&&!me.zarnAdmin)return fail('Only admins can see everyone’s meetings.',403);
    let rid:string[]|null=null;
