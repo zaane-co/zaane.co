@@ -1,7 +1,7 @@
 import 'server-only';
 import {serviceClient} from '@/lib/supabase/server';
 import {pushTo} from '@/lib/zarn-push';
-import {siteUrl} from '@/lib/newsletter';
+import {emailBase} from '@/lib/site';
 import {accessToken,getAccount,zoho,type MailAccount} from '@/lib/zoho-mail';
 // Meetings: each occurrence gets its own ZARN meeting room (Cloudflare Realtime), made up to two days ahead (when the
 // meeting is set up, then by the daily job), and every invited teammate gets the link in a DM, a push and by email.
@@ -58,7 +58,7 @@ export async function organizerAccount(userId:string){
 // Checks the organiser can create Zoho meetings, before anything is saved.
 export async function checkOrganizer(_userId:string){void _userId;}
 // Each occurrence's room shares its run's id.
-export const roomLink=(runId:string)=>`${siteUrl()}/zarn/meet/${runId}`;
+export const roomLink=(runId:string)=>`${emailBase()}/zarn/meet/${runId}`; // never a localhost link, even when triggered from dev
 
 async function createLink(a:MailAccount,m:Meeting,start:number){
  const {org,user}=await ids(a);
