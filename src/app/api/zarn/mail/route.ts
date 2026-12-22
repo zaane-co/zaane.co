@@ -11,6 +11,7 @@ const addrs=z.string().trim().max(2000).default('').refine(s=>!s||s.split(/[,;]/
 const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('status')}),
  z.object({action:z.literal('folders')}),
+ z.object({action:z.literal('inbox_unread'),folderId:zid.optional()}),
  z.object({action:z.literal('list'),folderId:zid,start:z.number().int().min(1).max(100000).default(1),q:z.string().trim().max(200).default(''),unread:z.boolean().default(false)}),
  z.object({action:z.literal('read'),folderId:zid,messageId:zid}),
  z.object({action:z.literal('search'),q:z.string().trim().min(3).max(254)}),
@@ -51,6 +52,15 @@ export async function POST(request:Request){
  if(b.action==='status')return Response.json({ready:zohoReady(),connected:!!a,email:a?.email??null,name:a?.display_name??null});
  if(!a)return fail('Connect Zoho Mail first.',409);
  try{
+  // A light check for the Mail badge and new-mail notices: the inbox's unread count and its newest few unread messages.
+  if(b.action==='inbox_unread'){
+   let id=b.folderId;
+   if(!id){const f=await zoho<{folderId:string;folderType:string}[]>(a,'/folders');id=String(f.find(x=>x.folderType==='Inbox')?.folderId??'');}
+   if(!id)return Response.json({count:0,latest:[]});
+   const un=await zoho<Msg[]>(a,`/messages/view?${new URLSearchParams({folderId:id,status:'unread',start:'1',limit:'200'})}`).catch(()=>[] as Msg[]);
+   const sorted=[...(un??[])].sort((x,y)=>(Number(y.receivedTime)||0)-(Number(x.receivedTime)||0));
+   return Response.json({folderId:id,count:sorted.length,latest:sorted.slice(0,8).map(m=>({id:String(m.messageId),from:unesc(m.sender||m.fromAddress),subject:unesc(m.subject),at:Number(m.receivedTime)||0}))});
+  }
   if(b.action==='folders'){
    const f=await zoho<{folderId:string;folderName:string;folderType:string;path:string;unreadCount?:number}[]>(a,'/folders');
    // Unread per folder, asked of Zoho directly (its folder list doesn't always carry the count).

@@ -30,6 +30,7 @@ import NoteWindow from './NoteWindow';
 import {usePushState} from '@/lib/zarn-push-client';
 import CallProvider from './CallProvider';
 import {ClockModals,ClockProvider,ClockRail} from './Clock';
+import {useMailWatch} from './MailWatch';
 import MeetingNudge from './MeetingNudge';
 import {ChannelRow,ShellCtx,useNav,type Dialog} from './nav';
 
@@ -49,6 +50,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
   const on=()=>{const sel=document.getSelection();root.classList.toggle('zn-selecting',!!sel&&!sel.isCollapsed&&sel.toString().length>0);};
   document.addEventListener('selectionchange',on);return()=>{document.removeEventListener('selectionchange',on);root.classList.remove('zn-selecting');};},[]);
  const nav=useNav(),{staffAdmin,guest,canCreate,canBusiness,canAddClient,starred,rooms,dms,clients,archivedClients,badges}=nav;
+ const mailUnread=useMailWatch(!guest);
  // Everyone on the team appears under Direct messages, even before you have talked; clicking starts the DM.
  const dmWith=new Set(dms.flatMap(c=>(c.dm_key??"").split(",")));
  const hasSelf=dms.some(c=>c.dm_key===z.me.user_id);
@@ -130,7 +132,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
     <button type="button" className="zn-rail-logo" aria-label="Workspace menu" onClick={()=>setMenu(v=>!v)}><img src="/zarn%20logo2.png" alt="ZARN"/></button>
     {railBtn('chat',<MessageSquare size={20}/>,'Home',badges.home+badges.dms)}
     <button type="button" className={`zn-rail-btn${area==='drive'?' is-on':''}`} aria-pressed={area==='drive'} onClick={()=>{setArea('drive');if(routeArea!=='drive')router.push(driveLast);else if(!pathname.startsWith('/zarn/drive'))router.push('/zarn/drive');}}><span className="zn-rail-icon"><HardDrive size={20}/></span><small>Drive</small></button>
-    {!guest&&<button type="button" className={`zn-rail-btn${area==='mail'?' is-on':''}`} aria-pressed={area==='mail'} onClick={()=>{setArea('mail');if(pathname!=='/zarn/mail')router.push('/zarn/mail');}}><span className="zn-rail-icon"><Mail size={20}/></span><small>Mail</small></button>}
+    {!guest&&<button type="button" className={`zn-rail-btn${area==='mail'?' is-on':''}`} aria-pressed={area==='mail'} onClick={()=>{setArea('mail');if(pathname!=='/zarn/mail')router.push('/zarn/mail');}}><span className="zn-rail-icon"><Mail size={20}/>{mailUnread>0&&<em className="zn-rail-dot" aria-label={`${mailUnread} unread emails`}>{mailUnread>99?'99+':mailUnread}</em>}</span><small>Mail</small></button>}
     {!guest&&railBtn('projects',<FolderKanban size={20}/>,'Projects',badges.projects)}
     {canBusiness&&railBtn('business',<TrendingUp size={20}/>,'Business',0)}
     {canBusiness&&railBtn('finance',<Landmark size={20}/>,'Finance',0)}
@@ -188,7 +190,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
        {link('/zarn/threads',<MessageSquareText size={18} strokeWidth={1.75}/>,'Threads')}
        {link('/zarn/calls',<Phone size={18} strokeWidth={1.75}/>,'Calls')}
        {!guest&&link('/zarn/meetings',<CalendarDays size={18} strokeWidth={1.75}/>,'Meetings')}
-       {me.account_type!=='guest'&&<span className="zn-mail-phone">{link('/zarn/mail',<Mail size={18} strokeWidth={1.75}/>,'Mail')}</span>}
+       {me.account_type!=='guest'&&<span className="zn-mail-phone">{link('/zarn/mail',<Mail size={18} strokeWidth={1.75}/>,'Mail',mailUnread||undefined)}</span>}
        {link('/zarn/drafts',<PencilLine size={18} strokeWidth={1.75}/>,'Drafts')}</>)}
       {section('library','Library',<>
         {link('/zarn/saved',<Bookmark size={18} strokeWidth={1.75}/>,'Saved')}

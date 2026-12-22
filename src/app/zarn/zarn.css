@@ -4757,3 +4757,5 @@ html.zn-selecting .zn-tabbar{transform:translateY(110%);pointer-events:none}
 .zn-modal-foot:has(.zck-muted){flex-wrap:wrap;align-items:center}.zn-modal-foot .zck-muted{flex:1 1 150px;min-width:0}
 .zck-wrapup ~ .zn-modal-foot{flex-wrap:wrap}.zck-wrapup ~ .zn-modal-foot .zn-btn{flex:1 1 auto}
 .zck-wrapup li>*{min-width:0;overflow-wrap:anywhere}.zck-plan li,.zck-plan-new li span{overflow-wrap:anywhere}
+
+.zn-rail-icon{position:relative}.zn-rail-dot{position:absolute;top:-5px;right:-9px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--z-accent);color:#fff;font-size:10px;font-weight:700;font-style:normal;line-height:16px;text-align:center}
