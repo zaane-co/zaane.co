@@ -15,7 +15,10 @@ const nextConfig: NextConfig = {
     }];
   },
   async redirects() {
-    return [{ source: "/pricing", destination: "/contact", permanent: true }];
+    return [
+      { source: "/pricing", destination: "/contact", permanent: true },
+      { source: "/services", destination: "/projects", permanent: true },
+    ];
   },
   images: {
     remotePatterns: [

@@ -1,87 +1,125 @@
-import Link from "next/link";
-import { Fraunces } from "next/font/google";
-import { records } from "@/lib/content";
-import { safeUrl } from "@/lib/cms";
+import Link from 'next/link';
+import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import SiteHeader from '@/components/SiteHeader';
+import InquiryForm from '@/components/InquiryForm';
+import ServicesGrid, { type ServiceCard } from '@/components/ServicesGrid';
+import { faqs, pageCopy, records, settings } from '@/lib/content';
+import { safeUrl } from '@/lib/cms';
+import './services.css';
 
 export const metadata = {
-  title: "Projects | Zaane",
-  description: "Explore Zaane’s design and development work, from brands to digital products.",
+  title: 'Projects | Zaane',
+  description: 'Brand design, UI/UX, websites, apps and MVP development. Tell us what you want to build.',
 };
 
-const display = Fraunces({ subsets: ["latin"], weight: ["700"], display: "swap" });
+// Each service, plus the project category whose covers can show it.
+const catalog: (Omit<ServiceCard, 'image'> & { from: string[] })[] = [
+  { name: 'Graphics & Brand Design', group: 'Design', line: 'Visual identities, graphic systems and brand assets that make you recognisable.', tags: ['Identity', 'Brand systems'], time: '2-3 WEEKS', from: ['Graphics & Brand Design'] },
+  { name: 'UI/UX Design', group: 'Design', line: 'Research, user journeys, interfaces and prototypes built around the people using them.', tags: ['Research', 'Interfaces', 'Prototypes'], time: '2-4 WEEKS', from: ['UI/UX Design'] },
+  { name: 'Web Development', group: 'Development', line: 'Responsive websites and web platforms with considered design and reliable foundations.', tags: ['Websites', 'Web platforms'], time: '3-6 WEEKS', from: ['Web Design'] },
+  { name: 'App Development', group: 'Development', line: 'Mobile experiences designed and developed for the way your customers move.', tags: ['iOS', 'Android'], time: '6-10 WEEKS', from: ['App Design'] },
+  { name: 'MVP Development', group: 'Product', line: 'A focused first product: the essential journey, a clear scope and a foundation to build on.', tags: ['Scope', 'Design', 'Build'], time: '6-8 WEEKS', from: ['UI/UX Design', 'App Design', 'Web Design'] },
+  { name: 'Brand Partnerships', group: 'Partnership', line: 'An ongoing creative and technical partnership for brands ready to keep moving.', tags: ['Retainer', 'Ongoing'], time: 'ONGOING', from: ['Graphics & Brand Design', 'Web Design'] },
+];
 
-// Short tab labels for the original subcategories; any new subcategory shows under its own name.
-const tabLabels: Record<string, string> = {
-  "Graphics & Brand Design": "Brand design",
-  "UI/UX Design": "UI/UX design",
-  "Web Design": "Web design",
-  "App Design": "App design",
-};
-const rank = (n: string) => { const i = Object.keys(tabLabels).indexOf(n); return i < 0 ? 99 : i; };
+const steps = [
+  ['Discovery', '1-2 WEEKS', 'Define the problem, the audience and what success looks like.'],
+  ['Design', '2-3 WEEKS', 'Explore the direction and validate the experience before code.'],
+  ['Build', '3-5 WEEKS', 'Bring the approved design to life, one milestone at a time.'],
+  ['Launch', '1 WEEK', 'Test, refine and get ready for real users.'],
+  ['Support', 'ONGOING', 'Hand over with care and plan what comes next.'],
+];
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
-  const [all, subcats] = await Promise.all([
-    records("projects"),
-    records("project_categories").catch(() => []),
+export default async function Page() {
+  const [config, projects, intro] = await Promise.all([
+    settings(),
+    records('projects').catch(() => []),
+    pageCopy('services', 'intro', 'One studio for design, development and the first version of your next big thing.'),
   ]);
-  const tabs: [string, string][] = [
-    ["All", ""],
-    ...subcats
-      .filter((c) => c.kind === "sub_category")
-      .map((c) => String(c.name))
-      .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-      .map((n): [string, string] => [tabLabels[n] ?? n, n]),
-  ];
-  const { type = "" } = await searchParams;
-  const rows = all.filter((r) => !type || r.sub_category === type);
+
+  // Give each service a real project cover from its category, never the same one twice.
+  const used = new Set<string>();
+  const items: ServiceCard[] = catalog.map(({ from, ...s }) => {
+    const hit = projects.find((p) => from.includes(String(p.sub_category)) && safeUrl(p.cover_image) && !used.has(String(p.id)));
+    if (hit) used.add(String(hit.id));
+    return { ...s, image: hit ? safeUrl(hit.cover_image) : undefined };
+  });
 
   return (
-    <main id="main" className="wk">
-      <section className="wk-hero">
-        <h1 className={display.className}>Selected Work</h1>
-        <div className="wk-hero-foot">
-          <p>
-            A collection of selected projects, built to solve real problems and create experiences people
-            genuinely enjoy using.
-          </p>
-          <span>© {new Date().getFullYear()}</span>
+    <main id="main" className="sv">
+      <section className="sv-panel sv-light sv-hero">
+        <SiteHeader variant="inset" />
+        <span className="sv-eyebrow"><i /> Projects</span>
+        <h1>
+          Good ideas,
+          <br />
+          <em>built properly.</em>
+        </h1>
+        <p>{intro}</p>
+        <ServicesGrid items={items} />
+      </section>
+
+      <section className="sv-panel sv-dark">
+        <div className="sv-split">
+          <span className="sv-eyebrow sv-eyebrow-dark"><i /> How we work</span>
+          <h2>
+            One team from first call to launch,
+            <em> so nothing gets lost in between.</em>
+          </h2>
+        </div>
+        <ol className="sv-steps">
+          {steps.map(([title, time, text], i) => (
+            <li key={title}>
+              <span className="sv-num">{String(i + 1).padStart(3, '0')}</span>
+              <h3>{title}</h3>
+              <p>{text}</p>
+              <span className="sv-time">{time}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="sv-panel sv-light sv-faq">
+        <div className="sv-faq-side">
+          <span className="sv-eyebrow"><i /> FAQ</span>
+          <h2>
+            Got a question?
+            <br />
+            <em>We&rsquo;ve got answers.</em>
+          </h2>
+          <div className="sv-ask">
+            <h3>Still have a question?</h3>
+            <p>Send it over and a real person on the team will reply.</p>
+            <Link href="/contact" className="sv-btn">Contact us <span><ArrowRight size={15} strokeWidth={1.8} /></span></Link>
+          </div>
+        </div>
+        <div className="sv-faq-list">
+          {faqs.slice(0, 6).map((f) => (
+            <details key={f.q}>
+              <summary>
+                {f.q}
+                <b aria-hidden="true" />
+              </summary>
+              <p>{f.a}</p>
+            </details>
+          ))}
         </div>
       </section>
 
-      <nav className="wk-tabs" aria-label="Filter projects">
-        {tabs.map(([label, value]) => (
-          <Link
-            key={label}
-            href={value ? `/projects?type=${encodeURIComponent(value)}` : "/projects"}
-            aria-current={type === value ? "page" : undefined}
-            scroll={false}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
+      <section id="inquiry" className="sv-panel sv-dark inquiry-panel sv-inquiry">
+        <div>
+          <span className="sv-eyebrow sv-eyebrow-dark"><i /> Let&rsquo;s make it happen</span>
+          <h2>
+            What are you
+            <br />
+            <em>working on?</em>
+          </h2>
+          <p>Share a little context. After submitting, you can choose a time for a discovery call.</p>
+          <a href="mailto:hello@zaane.co" className="sv-mail">hello@zaane.co <ArrowUpRight size={16} strokeWidth={1.8} /></a>
+        </div>
+        <InquiryForm booking={config.calendly_url || process.env.NEXT_PUBLIC_CALENDLY_URL} />
+      </section>
 
-      {rows.length > 0 ? (
-        <div className="wk-grid">
-          {rows.map((r) => {
-            const cover = safeUrl(r.cover_image);
-            return (
-              <Link key={r.id} href={`/projects/${r.slug}`} className="wk-tile">
-                {cover ? <img src={cover} alt={String(r.title)} loading="lazy" /> : <span className="wk-tile-blank" />}
-                <span className="wk-tile-label">
-                  <strong>{String(r.title)}</strong>
-                  <span>{String(r.sub_category || r.category)}</span>
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="wk-empty">
-          <p>No projects in this category yet.</p>
-          <Link href="/projects">See all work</Link>
-        </div>
-      )}
     </main>
   );
 }

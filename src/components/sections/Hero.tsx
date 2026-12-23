@@ -145,7 +145,7 @@ export default function Hero() {
             built to launch, validate, and grow.
           </p>
           <div className={styles.ctaRow}>
-            <a className={styles.primaryCta} href="/services#inquiry">
+            <a className={styles.primaryCta} href="/projects#inquiry">
               Let&apos;s Build It
             </a>
             <a className={styles.secondaryCta} href="/projects">

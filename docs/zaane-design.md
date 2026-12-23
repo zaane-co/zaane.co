@@ -54,7 +54,7 @@ Gentle reveal as sections scroll in (`ScrollReveal`), smooth scrolling (Lenis), 
 
 ## Header and footer
 
-- Header: zaane.co logo left, a dark glass pill of links in the middle (About, Services, Work, Journal, ZARN), a red "Start a project" button right.
+- Header: zaane.co logo left, a dark glass pill of links in the middle (Home, About, Projects, Shop, Contact), a red "Start a project" button right.
 - Footer: two dark rounded panels, the logo with "Stay in touch!" on the left, link columns (Explore, Company, Support) with a large faint Z mark on the right.
 
 ## Writing

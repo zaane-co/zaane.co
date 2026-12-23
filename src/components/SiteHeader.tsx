@@ -9,16 +9,19 @@ import BorderGlow from "./BorderGlow";
 import PillLight from "./PillLight";
 
 const links = [
+  ["Home", "/"],
   ["About", "/about"],
-  ["Services", "/services"],
-  ["Work", "/projects"],
-  ["Journal", "/blog"],
-  ["ZARN", "/products/zarn"],
+  ["Projects", "/projects"],
+  ["Shop", "/products/zarn"],
+  ["Contact", "/contact"],
 ];
 
 const CLOSE_DURATION = 400;
 
-export default function SiteHeader({ variant = "light" }: { variant?: "light" | "dark" }) {
+// Pages that place the header inside their own hero panel, so the layout one stays out.
+const OWN_HEADER = ["/projects"];
+
+export default function SiteHeader({ variant = "light" }: { variant?: "light" | "dark" | "inset" }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -50,8 +53,10 @@ export default function SiteHeader({ variant = "light" }: { variant?: "light" | 
     };
   }, [open]);
 
+  if (variant === "light" && OWN_HEADER.includes(path)) return null;
+
   return (
-    <header className={`site-header${variant === "dark" ? " site-header--dark" : ""}`}>
+    <header className={`site-header${variant === "dark" ? " site-header--dark" : variant === "inset" ? " site-header--inset" : ""}`}>
       <Link href="/" className="site-logo" aria-label="Zaane home">
         <img
           src={variant === "dark" ? "/zaane-logo-light.svg" : "/zaane-logo.svg"}
@@ -84,7 +89,7 @@ export default function SiteHeader({ variant = "light" }: { variant?: "light" | 
       </BorderGlow>
 
       <div className="header-cta3d">
-        <Cta3DButton href="/services#inquiry" label="Start a project" />
+        <Cta3DButton href="/projects#inquiry" label="Start a project" />
       </div>
 
       <button
@@ -117,7 +122,7 @@ export default function SiteHeader({ variant = "light" }: { variant?: "light" | 
             </button>
 
             <nav className="mobile-overlay-nav" aria-label="Primary">
-              {[...links, ["Contact", "/contact"]].map(([label, href], i) => (
+              {links.map(([label, href], i) => (
                 <Link
                   key={href}
                   href={href}
