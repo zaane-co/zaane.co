@@ -4825,3 +4825,15 @@ html.zn-selecting .zn-tabbar{transform:translateY(110%);pointer-events:none}
 .zn-invite-client{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin:8px 0 4px}
 @media(max-width:560px){.zn-invite-client{grid-template-columns:1fr}}
 .zn-member-list .zn-guest-tag{margin-left:6px;vertical-align:1px}
+/* Add client: fields keep their height instead of being squeezed, autofill keeps the theme, invite option */
+.zn-modal-body>*:not(.zn-list-scroll){flex-shrink:0}
+.zn-modal .zn-input:-webkit-autofill,.zn-modal .zn-input:-webkit-autofill:focus{-webkit-text-fill-color:var(--z-fg);-webkit-box-shadow:0 0 0 40px var(--z-input) inset;caret-color:var(--z-fg);transition:background-color 9999s}
+.zn-team-label{margin-top:6px}
+.zn-team-search{height:40px}
+.zn-team-pick li button{padding:8px 10px;border-radius:10px}
+.zn-invite-check{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border-radius:12px;border:1px solid var(--z-border);background:var(--z-panel-2);cursor:pointer}
+.zn-invite-check input{width:18px;height:18px;margin-top:2px;accent-color:var(--z-accent);flex-shrink:0}
+.zn-invite-check span{display:flex;flex-direction:column;gap:2px}
+.zn-invite-check b{font-size:14px;font-weight:700}
+.zn-invite-check small{font-size:12.5px;color:var(--z-muted)}
+.zn-invite-check.is-off{opacity:.6;cursor:default}

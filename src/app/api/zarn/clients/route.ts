@@ -9,7 +9,7 @@ import {clientOnlyGuests,inviteClientGuest} from '@/lib/zarn-client-invite';
 // Client spaces in ZARN. A client is a CRM lead plus a private conversation for the staff assigned to it.
 const id=z.uuid();
 const actions=z.discriminatedUnion('action',[
- z.object({action:z.literal('create'),name:z.string().trim().min(1,'Enter the client’s name.').max(120),company:z.string().trim().max(200).default(''),email:z.union([z.email(),z.literal('')]).default(''),phone:z.string().trim().max(40).default(''),service:z.string().trim().max(120).default(''),deal_value:z.number().nonnegative().max(1e12).nullable().default(null),currency:z.enum(currencies).default('NGN'),brief:z.string().trim().max(10000).default(''),team:z.array(id).max(50).default([])}),
+ z.object({action:z.literal('create'),name:z.string().trim().min(1,'Enter the client’s name.').max(120),company:z.string().trim().max(200).default(''),email:z.union([z.email(),z.literal('')]).default(''),phone:z.string().trim().max(40).default(''),service:z.string().trim().max(120).default(''),deal_value:z.number().nonnegative().max(1e12).nullable().default(null),currency:z.enum(currencies).default('NGN'),brief:z.string().trim().max(10000).default(''),team:z.array(id).max(50).default([]),invite:z.boolean().default(false)}),
  z.object({action:z.literal('open'),lead_id:id}),
  z.object({action:z.literal('team'),lead_id:id,add:z.array(id).max(50).default([]),remove:z.array(id).max(50).default([])}),
  z.object({action:z.literal('stage'),lead_id:id,status:z.string().regex(/^[a-z0-9_]{1,40}$/)}),
@@ -48,8 +48,12 @@ export async function POST(request:Request){
    const {data:won}=await db.from('pipeline_stages').select('key').eq('kind','won').order('position').limit(1).maybeSingle();
    const {data:lead,error}=await db.from('leads').insert({name:b.name,company:b.company,email:b.email.toLowerCase(),phone:b.phone,service_interested:b.service,message:b.brief,project_description:b.brief,deal_value:isStudioAdmin(me)?b.deal_value:null,currency:b.currency,source:'other',status:won?.key??'new',owner_id:me.user_id}).select('id').single();
    if(error||!lead)return fail('Could not save the client.');
-   try{await openSpace(lead.id,b.team);}catch(e){return fail(e instanceof Error?e.message:'Could not open the client space.');}
-   return Response.json({ok:true,lead_id:lead.id});
+   let channelId:string;
+   try{channelId=await openSpace(lead.id,b.team);}catch(e){return fail(e instanceof Error?e.message:'Could not open the client space.');}
+   // Optionally invite the contact straight into their space (chat only).
+   let invited:{ok:boolean;error?:string;emailed?:boolean}|null=null;
+   if(b.invite&&b.email){const r=await inviteClientGuest(db,{name:b.name,email:b.email,clientName:b.company||b.name,channelId,by:{id:me.user_id,name:me.display_name,email:me.email}});invited=r.ok?{ok:true,emailed:r.emailed}:{ok:false,error:r.error};}
+   return Response.json({ok:true,lead_id:lead.id,invited});
   }
   case 'open':{
    if(!canAddClients(me))return fail('You don’t have permission to open client spaces.',403);
