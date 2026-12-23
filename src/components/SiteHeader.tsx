@@ -13,6 +13,7 @@ const links = [
   ["Services", "/services"],
   ["Work", "/projects"],
   ["Journal", "/blog"],
+  ["ZARN", "/products/zarn"],
 ];
 
 const CLOSE_DURATION = 400;
