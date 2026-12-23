@@ -34,20 +34,17 @@ export default async function Page(){
   pageCopy('projects','intro','Brands, websites, apps and first products we designed and built with founders and growing businesses.'),
  ]);
  const items:ProjectItem[]=projects.map(p=>({slug:String(p.slug),title:String(p.title),group:String(p.category||''),line:String(p.short_description||''),cover:safeUrl(p.cover_image)||'',client:String(p.client_name||'')}));
- const withCover=items.filter(i=>i.cover);
- const starred=projects.filter(p=>p.featured&&safeUrl(p.cover_image)).map(p=>items.find(i=>i.slug===String(p.slug))!);
- const [big,side]=[...starred,...withCover.filter(i=>!starred.includes(i))];
 
  return <>
   <section className="sec"><div className="wrap hero">
    <Tag>Projects</Tag>
-   <h1>Good ideas,{' '}<br/>built properly</h1>
+   <h1 className="pj-h1">Good ideas, built properly</h1>
    <p className="lead">{intro}</p>
   </div>
-  {big&&<div className="wrap pj-feature rv">
-   <Link href={`/projects/${big.slug}`} className="pj-big"><img src={big.cover} alt=""/><span className="pj-over"><b>{big.title}</b>{big.group&&<small>{big.group}</small>}</span></Link>
-   {side&&<Link href={`/projects/${side.slug}`} className="pj-side"><img src={side.cover} alt=""/><span className="pj-over">{side.line&&<em>{side.line}</em>}<b>{side.title}</b></span></Link>}
-  </div>}
+  </section>
+
+  <section className="sec" id="all">
+   <ProjectBrowser items={items}/>
   </section>
 
   <section className="sec"><div className="wrap pj-logos">
@@ -55,10 +52,6 @@ export default async function Page(){
    <div className="mq"><div className="mq-track">{[...logos,...logos].map((f,i)=><img key={i} src={`/client icons/${encodeURIComponent(f)}`} alt="" loading="lazy"/>)}</div></div>
   </div></section>
 
-  <section className="sec" id="all">
-   <div className="wrap pj-head"><h2 className="rv">All projects</h2></div>
-   <ProjectBrowser items={items}/>
-  </section>
 
   <section className="sec">
    <div className="wrap pj-head"><Tag>Services</Tag><h2 className="rv">What we can build{' '}<br/>for you</h2></div>

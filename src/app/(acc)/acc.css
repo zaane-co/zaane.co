@@ -152,3 +152,5 @@ body:has(.za) [data-edge-blur]{display:none}
 /* Client logo files are drawn white for dark backgrounds; show them as solid dark marks here. */
 .za .pj-logos img{filter:brightness(0);opacity:.7}
 .za .cs-block ul,.za .cs-side ul{list-style:disc}
+.za .hero h1.pj-h1{max-width:none}
+.za #all .pj-tools{padding-top:32px}
