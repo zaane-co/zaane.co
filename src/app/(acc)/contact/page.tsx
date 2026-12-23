@@ -43,7 +43,7 @@ export default async function Page(){
     </div>
     {quote?<figure className="ct-quote">
      <blockquote>&ldquo;{String(quote.quote)}&rdquo;</blockquote>
-     <figcaption>{safeUrl(quote.photo_url)&&<img src={safeUrl(quote.photo_url)} alt=""/>}<span><b>{String(quote.client_name)}</b>{quote.client_role&&<small>{String(quote.client_role)}</small>}</span></figcaption>
+     <figcaption>{safeUrl(quote.photo_url)&&<img src={safeUrl(quote.photo_url)} alt=""/>}<span><b>{String(quote.client_name)}</b>{!!quote.client_role&&<small>{String(quote.client_role)}</small>}</span></figcaption>
     </figure>:<div className="contact-note"><b>When you write to us</b><ul>{['A real person replies within two working days','No sales scripts, just a conversation','Project briefs go straight to the team'].map(t=><li key={t}><Check/>{t}</li>)}</ul></div>}
    </div>
    <div><ContactTabs booking={s.calendly_url||process.env.NEXT_PUBLIC_CALENDLY_URL||''}/></div>
