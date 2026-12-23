@@ -851,3 +851,8 @@ body:has(.zl) [data-edge-blur]{display:none}
  .zl .cmp thead th:first-child{padding-left:0}
  .zl .cta h2 br{display:none}
 }
+/* Hand-written, keep when regenerating. Form selects get one clean arrow with room around it. */
+.zl .form select{appearance:none;-webkit-appearance:none;padding-right:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:16px}
+.zl .form .money{display:grid;grid-template-columns:120px 1fr;gap:8px}
+.zl .form input[type="date"]{min-height:40px}
+.zl[data-theme="dark"] .form input[type="date"]{color-scheme:dark}

@@ -1,17 +1,18 @@
 'use client';
 import {useState} from 'react';
-import {authority,budgets,floorNote,roles,sizes,timelines} from '@/lib/zarn-site/qualify';
+import {authority,currencies,floorNote,roles,sizes,starts,type Currency} from '@/lib/zarn-site/qualify';
 
 export default function DemoForm(){
- const [busy,setBusy]=useState(false),[ok,setOk]=useState(''),[err,setErr]=useState(''),[budget,setBudget]=useState('');
- const below=budgets.find(b=>b.label===budget)?.fit==='below';
+ const [busy,setBusy]=useState(false),[ok,setOk]=useState(''),[err,setErr]=useState(''),[cur,setCur]=useState<Currency>('NGN'),[amount,setAmount]=useState(''),[start,setStart]=useState('');
+ const n=Number(amount.replace(/[^0-9]/g,'')),below=n>0&&n<currencies.find(c=>c.code===cur)!.floor;
+ const today=new Date().toISOString().slice(0,10);
  async function submit(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault();setBusy(true);setErr('');
   const body=Object.fromEntries(new FormData(e.currentTarget));
   try{
    const r=await fetch('/api/zarn-licence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
    const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Something went wrong. Try again.');
-   setOk(below?'Thanks for being upfront. We’ll read your details and reply honestly about whether ZARN fits right now.':'Thanks. We’ll review your details and email you within one working day to set a time.');
+   setOk(below?'Thanks for being upfront. We’ve emailed you a copy, and we’ll reply within 48 hours with an honest answer on whether ZARN fits right now.':'Thanks, your request is in. We’ve emailed you a copy, and a meeting link will follow within 48 hours.');
   }catch(x){setErr(x instanceof Error?x.message:'Something went wrong. Try again.');}finally{setBusy(false);}
  }
  if(ok)return <p className="form-msg ok">{ok}</p>;
@@ -35,9 +36,13 @@ export default function DemoForm(){
    <label>Team size *<select name="size" defaultValue="" required><option value="" disabled>Choose</option>{sizes.map(s=><option key={s}>{s}</option>)}</select></label>
   </fieldset>
   <fieldset className="form-group"><legend>Budget and timing</legend>
-   <div className="form-q"><span>Budget for setup and your first year *</span><div className="choice">{budgets.map((b,i)=><label key={b.label}><input type="radio" name="budget" value={b.label} required={i===0} onChange={()=>setBudget(b.label)}/><span>{b.label}</span></label>)}</div></div>
-   {below&&<p className="form-msg note">{floorNote}</p>}
-   <label>When do you want your team on it? *<select name="timeline" defaultValue="" required><option value="" disabled>Choose</option>{timelines.map(t=><option key={t}>{t}</option>)}</select></label>
+   <div className="form-q"><span>Your budget for setup and the first year *</span>
+    <div className="money"><select name="currency" value={cur} onChange={e=>setCur(e.target.value as Currency)} aria-label="Currency">{currencies.map(c=><option key={c.code} value={c.code}>{c.symbol} {c.code}</option>)}</select>
+    <input name="amount" required inputMode="numeric" autoComplete="off" placeholder="e.g. 5,000,000" value={amount} onChange={e=>{const d=e.target.value.replace(/[^0-9]/g,'').slice(0,12);setAmount(d?Number(d).toLocaleString('en-US'):'');}} aria-label="Budget amount"/></div>
+   </div>
+   {below&&<p className="form-msg note">{floorNote(cur)}</p>}
+   <div className="form-q"><span>When do you want to get started? *</span><div className="choice">{starts.map((o,i)=><label key={o.v}><input type="radio" name="start" value={o.v} required={i===0} onChange={()=>setStart(o.v)}/><span>{o.label}</span></label>)}</div></div>
+   {start==='date'&&<label>Your start date *<input type="date" name="date" required min={today}/></label>}
    <label><span>What do you use today?<small>optional</small></span><input name="tools" maxLength={200} placeholder="Slack, WhatsApp groups, Google Drive, Trello"/></label>
    <label><span>Anything else we should know?<small>optional</small></span><textarea name="message" maxLength={2000} placeholder="What’s not working today, and what a good result looks like for you"/></label>
   </fieldset>
