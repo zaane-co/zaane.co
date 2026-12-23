@@ -62,6 +62,7 @@ export default function ClientSpace({data}:{data:SpaceData}){
    <div className="zn-client-meta">
     <Dropdown variant="pill" label="Stage" value={lead.status} disabled={pending} onChange={async x=>{if(await act({action:'stage',status:x},'Stage updated.'))z.loadLead(lead.id,true);}} options={stages.map(s=>({value:s.key,label:s.label,color:s.color}))}/>
     <div className="zn-team-stack" title={team.map(id=>z.people[id]?.display_name??data.names[id]).join(', ')}>{team.slice(0,5).map(id=><Avatar key={id} m={z.people[id]} size={28} online={z.online.has(id)}/>)}{team.length>5&&<span className="zn-more">+{team.length-5}</span>}</div>
+    {data.canManage&&!data.archived&&<button type="button" className="zn-btn is-primary" onClick={()=>setAdding(true)}><Mail size={14}/>Invite client</button>}
     {data.canManage&&<button type="button" className="zn-btn" onClick={()=>setAdding(true)}><UserPlus size={14}/>Team</button>}
     {data.canManage&&<div className="zn-kebab"><button type="button" className="zn-btn zn-kebab-btn" aria-label="More actions" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}><Ellipsis size={16}/></button>{menu&&<><button type="button" className="zn-scrim" aria-label="Close" onClick={()=>setMenu(false)}/><div className="zn-kebab-pop" role="menu">
      <button type="button" role="menuitem" onClick={()=>{setMenu(false);void archive(!data.archived);}}>{data.archived?<><ArchiveRestore size={14}/>Restore client</>:<><Archive size={14}/>Archive client</>}</button>
