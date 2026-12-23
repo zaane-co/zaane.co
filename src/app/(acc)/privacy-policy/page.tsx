@@ -1,4 +1,5 @@
-import {PageHero,Copy} from '@/components/PageParts';
+import {Copy} from '@/components/PageParts';
+import {Tag} from '@/components/zarn-site/ui';
 import {pageCopy} from '@/lib/content';
 export const metadata={title:'Privacy policy | Zaane'};
 const copy=`## Introduction
@@ -24,4 +25,4 @@ You can ask to access, correct or delete information you have submitted. You can
 
 ## Contact
 Email hello@zaane.co with privacy questions or requests.`;
-export default async function Page(){return <main id="main" className="site-main"><PageHero label="The details" title="Privacy policy." intro="How we handle the information you choose to share with us."/><div className="article-body"><Copy text={await pageCopy('privacy-policy','body',copy)}/></div></main>;}
+export default async function Page(){return <><section className="sec"><div className="wrap hero"><Tag>The details</Tag><h1>Privacy policy</h1><p className="lead">How we handle the information you choose to share with us.</p></div></section><section className="sec"><div className="wrap bp-body"><Copy text={await pageCopy('privacy-policy','body',copy)}/></div></section></>;}

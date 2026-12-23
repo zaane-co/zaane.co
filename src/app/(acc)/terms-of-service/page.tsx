@@ -1,4 +1,5 @@
-import {PageHero,Copy} from '@/components/PageParts';
+import {Copy} from '@/components/PageParts';
+import {Tag} from '@/components/zarn-site/ui';
 import {pageCopy} from '@/lib/content';
 export const metadata={title:'Terms of service | Zaane'};
 const copy=`## About these terms
@@ -27,4 +28,4 @@ The governing law and dispute process for a paid engagement will be specified in
 
 ## Contact
 For questions about these terms or a proposed engagement, contact hello@zaane.co.`;
-export default async function Page(){return <main id="main" className="site-main"><PageHero label="The details" title="Terms of service." intro="A shared understanding before we get started."/><div className="article-body"><Copy text={await pageCopy('terms-of-service','body',copy)}/></div></main>;}
+export default async function Page(){return <><section className="sec"><div className="wrap hero"><Tag>The details</Tag><h1>Terms of service</h1><p className="lead">A shared understanding before we get started.</p></div></section><section className="sec"><div className="wrap bp-body"><Copy text={await pageCopy('terms-of-service','body',copy)}/></div></section></>;}

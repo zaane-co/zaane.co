@@ -11,9 +11,9 @@ export default async function Page({searchParams}:{searchParams:Promise<{t?:stri
   const {data}=await serviceClient().from('subscribers').select('unsubscribed_at').eq('unsubscribe_token',t).maybeSingle();
   if(data)state=data.unsubscribed_at?'done':'active';
  }
- return <section className="content-section"><div className="content-heading"><h1 style={{fontSize:'clamp(32px,4vw,56px)',fontWeight:500,letterSpacing:'-.05em'}}>{state==='done'?'You’re unsubscribed':state==='active'?'Unsubscribe from our newsletter':'This link isn’t valid'}</h1></div>
-  {state==='active'&&<><p>You’ll stop getting emails from the Zaane newsletter. You can rejoin any time from our Resources page.</p><UnsubscribeButton token={t}/></>}
-  {state==='done'&&<p>You won’t get any more newsletter emails from us.</p>}
-  {state==='invalid'&&<p>The unsubscribe link is incomplete or has expired. Reply to any newsletter email and we’ll remove you by hand.</p>}
- </section>;
+ return <section className="sec"><div className="wrap hero un"><h1>{state==='done'?'You’re unsubscribed':state==='active'?'Unsubscribe from our newsletter':'This link isn’t valid'}</h1>
+  {state==='active'&&<><p className="lead">You’ll stop getting emails from the Zaane newsletter. You can rejoin any time from our Resources page.</p><UnsubscribeButton token={t}/></>}
+  {state==='done'&&<p className="lead">You won’t get any more newsletter emails from us.</p>}
+  {state==='invalid'&&<p className="lead">The unsubscribe link is incomplete or has expired. Reply to any newsletter email and we’ll remove you by hand.</p>}
+ </div></section>;
 }
