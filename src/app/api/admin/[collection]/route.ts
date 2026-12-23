@@ -39,6 +39,8 @@ export async function POST(request:Request,{params}:{params:Promise<{collection:
    let v=input[f.key]??'';
    if(typeof v!=='string'&&typeof v!=='boolean'&&typeof v!=='number')return Response.json({error:`Invalid ${f.label}`},{status:400});
    if(typeof v==='string')v=v.trim();
+   // Slugs are tidied rather than refused: "Finance With Anne" becomes finance-with-anne, and a blank one comes from the title.
+   if(f.key==='slug')v=String(v||input.title||input.name||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80);
    if(f.required&&!v)return Response.json({error:`${f.label} is required`},{status:400});
    if(String(v).length>(f.type==='markdown'?100000:10000))return Response.json({error:`${f.label} is too long`},{status:400});
    if(f.options&&!f.options.includes(String(v)))return Response.json({error:`Invalid ${f.label}`},{status:400});
