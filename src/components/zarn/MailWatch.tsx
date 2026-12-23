@@ -39,8 +39,12 @@ export function useMailWatch(enabled:boolean){
    timer=setInterval(()=>{void tick();},POLL_MS);
   })();
   const vis=()=>{if(document.visibilityState==='visible')void tick();};
+  // The Mail screen says when something was read, marked unread or moved: adjust the badge at once, then recount from Zoho.
+  let again:ReturnType<typeof setTimeout>|undefined;
+  const changed=(e:Event)=>{const d=Number((e as CustomEvent).detail)||0;if(d)setUnread(n=>Math.max(0,n+d));clearTimeout(again);again=setTimeout(()=>{void tick();},1500);};
   document.addEventListener('visibilitychange',vis);
-  return()=>{live=false;if(timer)clearInterval(timer);document.removeEventListener('visibilitychange',vis);};
+  window.addEventListener('zarn-mail-changed',changed);
+  return()=>{live=false;if(timer)clearInterval(timer);clearTimeout(again);document.removeEventListener('visibilitychange',vis);window.removeEventListener('zarn-mail-changed',changed);};
  },[enabled]);
  return unread;
 }

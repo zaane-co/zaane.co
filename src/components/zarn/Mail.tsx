@@ -58,7 +58,10 @@ export default function Mail(){
   setOpen(r);setFull(null);setErr('');
   if(r.unread){setRows(x=>x?.map(m=>m.id===r.id?{...m,unread:false}:m)??null);setFolders(l=>l.map(f=>f.id===r.folderId?{...f,unread:Math.max(0,f.unread-1)}:f));}
   try{setFull(await api<Full>({action:'read',folderId:r.folderId,messageId:r.id}));}catch(e){lost(e);}
+  if(r.unread)badge(r.folderId,-1);
  }
+ // Tells the Mail badge in the side rail (MailWatch) to update; it only counts the Inbox.
+ function badge(folderId:string,delta:number){const inbox=folders.find(f=>f.id===folderId)?.type.toLowerCase()==='inbox';window.dispatchEvent(new CustomEvent('zarn-mail-changed',{detail:inbox?delta:0}));}
  function reply(mode:'reply'|'replyall'|'forward'){
   if(!open||!full)return;
   const me=(st?.email??'').toLowerCase();
@@ -75,9 +78,9 @@ export default function Mail(){
  // Archive or delete: the email leaves the list and the next one opens.
  async function move(to:'archive'|'trash'){if(!open||!rows)return;const cur=open,next=rows[idx+1]??rows[idx-1]??null;
   setRows(l=>l?.filter(x=>x.id!==cur.id)??null);if(next)void read(next);else setOpen(null);
-  try{await api({action:'move',messageIds:[cur.id],to});window.dispatchEvent(new CustomEvent('zarn-toast',{detail:to==='archive'?'Archived':'Moved to Trash'}));}catch(e){lost(e);void load(1,true);}}
+  try{await api({action:'move',messageIds:[cur.id],to});badge(cur.folderId,0);window.dispatchEvent(new CustomEvent('zarn-toast',{detail:to==='archive'?'Archived':'Moved to Trash'}));}catch(e){lost(e);void load(1,true);}}
  async function markUnread(){if(!open)return;const cur=open;setRows(l=>l?.map(x=>x.id===cur.id?{...x,unread:true}:x)??null);setFolders(l=>l.map(f=>f.id===cur.folderId?{...f,unread:f.unread+1}:f));setOpen(null);
-  await api({action:'flag',messageIds:[cur.id],mode:'markAsUnread'}).catch(()=>0);}
+  await api({action:'flag',messageIds:[cur.id],mode:'markAsUnread'}).catch(()=>0);badge(cur.folderId,1);}
  // Keyboard: J/K next and previous, E archive, # delete, U unread, R reply.
  const keys=useRef<(e:KeyboardEvent)=>void>(()=>{});
  useEffect(()=>{keys.current=(e:KeyboardEvent)=>{const t=e.target as HTMLElement;if(draft||e.metaKey||e.ctrlKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable)return;

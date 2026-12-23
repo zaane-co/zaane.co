@@ -92,7 +92,8 @@ export async function POST(request:Request){
     zoho<{subject?:string;fromAddress?:string;sender?:string;toAddress?:string;ccAddress?:string;receivedTime?:string;replyTo?:string}>(a,`${base}/details`),
     zoho<{attachments?:{attachmentId:string;attachmentName:string;attachmentSize:number}[]}>(a,`${base}/attachmentinfo`).catch(()=>({attachments:[]})),
    ]);
-   void zoho(a,'/updatemessage',{method:'PUT',json:{mode:'markAsRead',messageId:[b.messageId]}}).catch(()=>0);
+   // Wait for Zoho to mark it read, so the Mail badge recounts correctly straight after.
+   await zoho(a,'/updatemessage',{method:'PUT',json:{mode:'markAsRead',messageId:[b.messageId]}}).catch(()=>0);
    // Pictures pasted into an email live behind Zoho's login: fetch them and put them in the email itself.
    let html=content?.content??'';const cids=[...new Set([...html.matchAll(/src=["'](\/mail\/ImageDisplay[^"']*)["']/gi)].map(m=>m[1]))].slice(0,20);let budget=4*1024*1024;
    for(const src of cids){const cid=new URL(src.replace(/&amp;/g,'&'),'https://x').searchParams.get('cid');if(!cid)continue;
