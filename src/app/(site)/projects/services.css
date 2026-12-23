@@ -21,11 +21,12 @@
 .sv-hero>p{margin:24px auto 0;max-width:520px;font-size:16px;line-height:1.55;color:#63636d}
 
 /* Search + chips */
-.sv-tools{display:grid;justify-items:center;gap:18px;margin:clamp(40px,5vw,64px) 0 clamp(36px,4vw,56px)}
+.sv-tools{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:18px;margin:clamp(40px,5vw,64px) 0 clamp(36px,4vw,56px)}
 .sv-search{display:flex;align-items:center;gap:10px;width:min(100%,440px);height:52px;padding:0 20px;border:1px solid #e2e2e7;border-radius:999px;background:#fff;color:#909090;transition:border-color .2s}
 .sv-search:focus-within{border-color:#0a0a0d}
 .sv-search input{flex:1;min-width:0;border:0;outline:0;background:none;font:inherit;font-size:15px;color:#0a0a0d}
-.sv-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.sv-chips{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+@media(max-width:760px){.sv-chips{justify-content:flex-start}}
 .sv-chips button{height:38px;padding:0 18px;border:1px solid #e2e2e7;border-radius:999px;background:#fff;font:inherit;font-size:14px;color:#0a0a0d;cursor:pointer;transition:background .2s,color .2s,border-color .2s}
 .sv-chips button:hover{border-color:#0a0a0d}
 .sv-chips button[aria-pressed="true"]{background:#0a0a0d;border-color:#0a0a0d;color:#fff}
