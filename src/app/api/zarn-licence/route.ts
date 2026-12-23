@@ -2,14 +2,14 @@ import {z} from 'zod';
 import {createHash} from 'node:crypto';
 import {after} from 'next/server';
 import {serviceClient} from '@/lib/supabase/server';
-import {authority,currencies,money,roles,scoreLead,sizes,startLabel,starts,type Currency} from '@/lib/zarn-site/qualify';
+import {authority,currencies,money,pains,roles,scoreLead,sizes,startLabel,starts,type Currency} from '@/lib/zarn-site/qualify';
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const t=(max:number)=>z.string().trim().max(max);
 const schema=z.object({
  name:t(80).min(1),email:z.email().max(120),company:t(120).min(1),site:t(200).regex(/^(https?:\/\/)?[\w-]+(\.[\w-]+)+/i),
  role:z.enum(roles as [string,...string[]]),authority:z.enum(authority.map(a=>a.v) as [string,...string[]]),size:z.enum(sizes as [string,...string[]]),
  currency:z.enum(currencies.map(c=>c.code) as [Currency,...Currency[]]),amount:z.string().trim().max(20),start:z.enum(starts.map(o=>o.v) as [string,...string[]]),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('')),
- tools:t(200).default(''),phone:t(40).default(''),message:t(2000).default(''),hp:z.string().max(200).optional(),
+ pains:z.array(z.enum(pains as [string,...string[]])).max(10).default([]),tools:t(200).default(''),phone:t(40).default(''),message:t(2000).default(''),hp:z.string().max(200).optional(),
 });
 // ZARN licence demo requests. Saved as a lead in the Zaane CRM (they show up in ZARN and /admin), then emailed to the team.
 export async function POST(request:Request){
@@ -23,7 +23,7 @@ export async function POST(request:Request){
  if(!amount)return Response.json({error:'Enter your budget as a number, for example 5,000,000.'},{status:400});
  if(v.start==='date'&&!v.date)return Response.json({error:'Pick the date you want to start.'},{status:400});
  const lead=scoreLead({...v,amount,date:v.date||undefined}),who=authority.find(a=>a.v===v.authority)!.label,budget=money(v.currency,amount),when=startLabel(v.start,v.date||undefined);
- const rows:[string,string][]=[['Fit',`${lead.tag} (${lead.score}/9)`],['Role',v.role],['Signs off',who],['Team size',v.size],['Budget',budget],['Start',when],['Tools today',v.tools||'Not given'],['Website',v.site],['Phone',v.phone||'Not given'],['Email',v.email+(lead.freeMail?' (personal address)':'')]];
+ const rows:[string,string][]=[['Fit',`${lead.tag} (${lead.score}/9)`],['Sounds familiar',v.pains.length?v.pains.join('; '):'Not answered'],['Role',v.role],['Signs off',who],['Team size',v.size],['Budget',budget],['Start',when],['Tools today',v.tools||'Not given'],['Website',v.site],['Phone',v.phone||'Not given'],['Email',v.email+(lead.freeMail?' (personal address)':'')]];
  try{
   const db=serviceClient();
   const ip=request.headers.get('x-vercel-forwarded-for')||request.headers.get('x-real-ip')||'local';

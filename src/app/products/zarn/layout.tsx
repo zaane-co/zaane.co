@@ -4,6 +4,7 @@ import Header from '@/components/zarn-site/Header';
 import Footer from '@/components/zarn-site/Footer';
 import Guides from '@/components/zarn-site/Guides';
 import Reveal from '@/components/zarn-site/Reveal';
+import DemoModal from '@/components/zarn-site/DemoModal';
 import {ChromeDefs} from '@/components/zarn-site/ui';
 import './zarn-site.css';
 
@@ -19,14 +20,16 @@ export const metadata:Metadata={
 };
 
 // ZARN, Zaane's licensed workspace product. Its pages keep their own look: every style is scoped to .zl.
+// Dark by default; a visitor who switches to light keeps that choice.
 export default function Layout({children}:{children:React.ReactNode}){
- return <div className={`zl ${inter.variable} ${mono.variable} ${geist.variable}`} suppressHydrationWarning>
-  <script dangerouslySetInnerHTML={{__html:`try{if(localStorage.getItem('zarn-theme')==='dark'){var h=document.currentScript.parentElement;h.dataset.theme='dark';h.dataset.zui='dark';}}catch(e){}`}}/>
+ return <div className={`zl ${inter.variable} ${mono.variable} ${geist.variable}`} data-theme="dark" data-zui="dark" suppressHydrationWarning>
+  <script dangerouslySetInnerHTML={{__html:`try{if(localStorage.getItem('zarn-theme')==='light'){var h=document.currentScript.parentElement;h.dataset.theme='light';h.dataset.zui='light';}}catch(e){}`}}/>
   <ChromeDefs/>
   <Guides/>
   <Header/>
   <main>{children}</main>
   <Footer/>
   <Reveal/>
+  <DemoModal/>
  </div>;
 }

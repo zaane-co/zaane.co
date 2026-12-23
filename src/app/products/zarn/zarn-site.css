@@ -856,3 +856,57 @@ body:has(.zl) [data-edge-blur]{display:none}
 .zl .form .money{display:grid;grid-template-columns:120px 1fr;gap:8px}
 .zl .form input[type="date"]{min-height:40px}
 .zl[data-theme="dark"] .form input[type="date"]{color-scheme:dark}
+/* Hand-written, keep when regenerating. ZARN wordmark in the Zaane red, tighter letters. */
+.zl .wm,.zl .dark .wm,.zl .on-dark .wm,.zl .ft .wm{background:#f10c45;color:#fff;letter-spacing:.04em;text-indent:.04em}
+/* Demo pop-up */
+.zl .dm{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:24px;background:rgba(6,5,5,.62);backdrop-filter:blur(6px);animation:zl-fadein .2s ease both}
+.zl .dm-panel{width:min(620px,100%);max-height:calc(100dvh - 48px);overflow-y:auto;border-radius:14px;background:var(--bg);box-shadow:0 0 0 1px var(--edge),0 40px 80px -20px rgba(0,0,0,.6);padding:22px 28px 28px}
+.zl .dm-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:18px}
+.zl .dm-head b{display:block;font-size:15px;font-weight:600}
+.zl .dm-head small{font-size:13px;color:var(--mute)}
+.zl .dm-head button{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;color:var(--mute);background:none;border:0;cursor:pointer}
+.zl .dm-head button:hover{background:var(--card);color:var(--ink)}
+.zl .dm-head svg{width:18px;height:18px}
+/* Step-by-step demo form */
+.zl .wiz{display:flex;flex-direction:column;gap:18px}
+.zl .wiz-top{display:flex;align-items:center;gap:12px}
+.zl .wiz-top small{font:400 12px var(--mono);color:var(--mute);white-space:nowrap}
+.zl .wiz-bar{flex:1;height:4px;border-radius:4px;background:var(--edge);overflow:hidden}
+.zl .wiz-bar i{display:block;height:100%;background:#f10c45;border-radius:4px;transition:width .35s var(--ease)}
+.zl .wiz-step{display:flex;flex-direction:column;gap:12px;min-height:280px;animation:zl-wizin .25s ease-out both}
+@keyframes zl-wizin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.zl .wiz-step h3{font:400 26px/1.2 var(--head);letter-spacing:-.5px;margin:0}
+.zl .wiz-step h3.wiz-sub{font-size:20px;margin-top:14px}
+.zl .wiz-step>p{margin:-4px 0 4px;color:var(--mute);font-size:15px}
+.zl .wiz-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.zl .wiz-opts button{display:flex;align-items:center;gap:12px;text-align:left;min-height:48px;padding:10px 14px;border-radius:8px;background:var(--card);border:1px solid var(--edge);color:var(--ink);font-size:15px;line-height:20px;cursor:pointer;transition:border-color .15s,background .15s}
+.zl .wiz-opts button:hover{border-color:#f10c45}
+.zl .wiz-opts button.on{border-color:#f10c45;box-shadow:0 0 0 1px #f10c45}
+.zl .wiz-opts kbd{flex-shrink:0;display:grid;place-items:center;width:24px;height:24px;border-radius:5px;border:1px solid var(--edge);font:500 11px var(--mono);color:var(--mute)}
+.zl .wiz-opts button.on kbd{background:#f10c45;border-color:#f10c45;color:#fff}
+.zl .wiz-opts kbd svg{width:14px;height:14px}
+.zl .wiz-field{display:flex;flex-direction:column;gap:8px;font-size:14px;font-weight:500}
+.zl .wiz-field span small{font-weight:400;color:#9a9a9a;margin-left:6px}
+.zl .wiz input,.zl .wiz select,.zl .wiz textarea{width:100%;padding:11px 14px;border-radius:8px;background:var(--card);border:1px solid var(--edge);color:var(--ink);font-size:15px;line-height:20px;outline:none;font-family:inherit}
+.zl .wiz input:focus,.zl .wiz select:focus,.zl .wiz textarea:focus{border-color:#f10c45}
+.zl .wiz select{appearance:none;-webkit-appearance:none;padding-right:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:16px}
+.zl .wiz-money{display:grid;grid-template-columns:130px 1fr;gap:8px}
+.zl .wiz-money input{font-size:20px;padding:12px 14px}
+.zl[data-theme="dark"] .wiz input[type="date"]{color-scheme:dark}
+.zl .wiz-nav{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.zl .wiz-nav .btn{display:inline-flex;align-items:center;gap:8px;padding:11px 22px}
+.zl .wiz-nav svg,.zl .wiz-back svg{width:16px;height:16px}
+.zl .wiz-back{display:inline-flex;align-items:center;gap:6px;background:none;border:0;color:var(--mute);font-size:14px;cursor:pointer;padding:8px 0}
+.zl .wiz-back:hover{color:var(--ink)}
+.zl .wiz-done{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:24px 0}
+.zl .wiz-done>span{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#16a34a;color:#fff}
+.zl .wiz-done>span svg{width:22px;height:22px}
+.zl .wiz-done h3{font:400 26px/1.2 var(--head);margin:0}
+.zl .wiz-done p{color:var(--mute);margin:0 0 8px}
+@media(max-width:600px){
+ .zl .dm{padding:0;place-items:end stretch}
+ .zl .dm-panel{width:100%;max-height:92dvh;border-radius:16px 16px 0 0;padding:18px 18px 24px}
+ .zl .wiz-opts{grid-template-columns:1fr}
+ .zl .wiz-step{min-height:0}
+ .zl .wiz-step h3{font-size:22px}
+}

@@ -8,7 +8,7 @@ import {company,nav} from '@/lib/zarn-site/site';
 // Light/dark for the ZARN pages only (the .zl wrapper). The choice is kept in localStorage; the layout applies it before paint.
 const root=()=>document.querySelector<HTMLElement>('.zl');
 function useTheme(){
- const [t,setT]=useState<'light'|'dark'>('light');
+ const [t,setT]=useState<'light'|'dark'>('dark');
  useEffect(()=>{setT(root()?.dataset.theme==='dark'?'dark':'light');},[]);
  const flip=()=>{const n=t==='dark'?'light':'dark';const h=root();if(h){h.dataset.theme=n;h.dataset.zui=n;}try{localStorage.setItem('zarn-theme',n);}catch{}setT(n);};
  return [t,flip] as const;

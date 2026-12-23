@@ -1,54 +1,73 @@
 'use client';
-import {useState} from 'react';
-import {authority,currencies,floorNote,roles,sizes,starts,type Currency} from '@/lib/zarn-site/qualify';
+import {useEffect,useRef,useState} from 'react';
+import {ArrowLeft,ArrowRight,Check} from 'lucide-react';
+import {authority,currencies,floorNote,noneYet,pains,roles,sizes,starts,type Currency} from '@/lib/zarn-site/qualify';
 
-export default function DemoForm(){
- const [busy,setBusy]=useState(false),[ok,setOk]=useState(''),[err,setErr]=useState(''),[cur,setCur]=useState<Currency>('NGN'),[amount,setAmount]=useState(''),[start,setStart]=useState('');
- const n=Number(amount.replace(/[^0-9]/g,'')),below=n>0&&n<currencies.find(c=>c.code===cur)!.floor;
+// The demo request, one question at a time. Used on the contact page and in the pop-up.
+type Data={pains:string[];size:string;role:string;authority:string;start:string;date:string;currency:Currency;amount:string;company:string;site:string;tools:string;name:string;email:string;phone:string;message:string};
+const empty:Data={pains:[],size:'',role:'',authority:'',start:'',date:'',currency:'NGN',amount:'',company:'',site:'',tools:'',name:'',email:'',phone:'',message:''};
+const STEPS=7;
+
+export default function DemoForm({onDone}:{onDone?:()=>void}){
+ const [d,setD]=useState<Data>(empty),[step,setStep]=useState(0),[busy,setBusy]=useState(false),[err,setErr]=useState(''),[ok,setOk]=useState(''),hp=useRef<HTMLInputElement>(null),box=useRef<HTMLDivElement>(null);
+ const set=<K extends keyof Data>(k:K,v:Data[K])=>{setD(x=>({...x,[k]:v}));setErr('');};
+ const n=Number(d.amount.replace(/[^0-9]/g,'')),below=n>0&&n<currencies.find(c=>c.code===d.currency)!.floor;
  const today=new Date().toISOString().slice(0,10);
- async function submit(e:React.FormEvent<HTMLFormElement>){
-  e.preventDefault();setBusy(true);setErr('');
-  const body=Object.fromEntries(new FormData(e.currentTarget));
+ // Focus the first field of each step so the keyboard flow keeps going.
+ useEffect(()=>{box.current?.querySelector<HTMLElement>('input:not([type=radio]):not([type=checkbox]),select,textarea')?.focus({preventScroll:true});},[step]);
+ const problem=():string=>{
+  if(step===1&&!d.size)return 'Pick your team size.';
+  if(step===2&&(!d.role||!d.authority))return 'Tell us your role and who signs off.';
+  if(step===3&&(!d.start||(d.start==='date'&&!d.date)))return d.start==='date'?'Pick the date you want to start.':'Pick when you want to start.';
+  if(step===4&&!n)return 'Enter your budget as a number, for example 5,000,000.';
+  if(step===5&&(!d.company.trim()||!/^(https?:\/\/)?[\w-]+(\.[\w-]+)+/i.test(d.site.trim())))return 'Enter your company name and website, for example youragency.com.';
+  if(step===6&&(!d.name.trim()||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())))return 'Enter your name and a valid work email.';
+  return '';
+ };
+ async function next(){
+  const p=problem();if(p){setErr(p);return;}
+  if(step<STEPS-1){setStep(s=>s+1);return;}
+  setBusy(true);setErr('');
   try{
-   const r=await fetch('/api/zarn-licence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-   const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Something went wrong. Try again.');
-   setOk(below?'Thanks for being upfront. We’ve emailed you a copy, and we’ll reply within 48 hours with an honest answer on whether ZARN fits right now.':'Thanks, your request is in. We’ve emailed you a copy, and a meeting link will follow within 48 hours.');
+   const r=await fetch('/api/zarn-licence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...d,hp:hp.current?.value||''})});
+   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Something went wrong. Try again.');
+   setOk(below?'We’ve emailed you a copy. We’ll reply within 48 hours with an honest answer on whether ZARN fits right now.':'We’ve emailed you a copy. A meeting link will follow within 48 hours.');
   }catch(x){setErr(x instanceof Error?x.message:'Something went wrong. Try again.');}finally{setBusy(false);}
  }
- if(ok)return <p className="form-msg ok">{ok}</p>;
- return <form className="form" onSubmit={submit}>
-  <fieldset className="form-group"><legend>About you</legend>
-   <div className="two">
-    <label>Full name *<input name="name" required maxLength={80} autoComplete="name" placeholder="Amara Okonkwo"/></label>
-    <label>Work email *<input name="email" type="email" required maxLength={120} autoComplete="email" placeholder="you@youragency.com"/></label>
-   </div>
-   <div className="two">
-    <label>Your role *<select name="role" defaultValue="" required><option value="" disabled>Choose</option>{roles.map(r=><option key={r}>{r}</option>)}</select></label>
-    <label><span>Phone or WhatsApp<small>optional</small></span><input name="phone" maxLength={40} autoComplete="tel" placeholder="+234 800 000 0000"/></label>
-   </div>
-   <div className="form-q"><span>Who signs off on this? *</span><div className="choice">{authority.map((a,i)=><label key={a.v}><input type="radio" name="authority" value={a.v} required={i===0}/><span>{a.label}</span></label>)}</div></div>
-  </fieldset>
-  <fieldset className="form-group"><legend>Your company</legend>
-   <div className="two">
-    <label>Company *<input name="company" required maxLength={120} autoComplete="organization" placeholder="Your Agency"/></label>
-    <label>Company website *<input name="site" required maxLength={200} autoComplete="url" inputMode="url" placeholder="youragency.com"/></label>
-   </div>
-   <label>Team size *<select name="size" defaultValue="" required><option value="" disabled>Choose</option>{sizes.map(s=><option key={s}>{s}</option>)}</select></label>
-  </fieldset>
-  <fieldset className="form-group"><legend>Budget and timing</legend>
-   <div className="form-q"><span>Your budget for setup and the first year *</span>
-    <div className="money"><select name="currency" value={cur} onChange={e=>setCur(e.target.value as Currency)} aria-label="Currency">{currencies.map(c=><option key={c.code} value={c.code}>{c.symbol} {c.code}</option>)}</select>
-    <input name="amount" required inputMode="numeric" autoComplete="off" placeholder="e.g. 5,000,000" value={amount} onChange={e=>{const d=e.target.value.replace(/[^0-9]/g,'').slice(0,12);setAmount(d?Number(d).toLocaleString('en-US'):'');}} aria-label="Budget amount"/></div>
-   </div>
-   {below&&<p className="form-msg note">{floorNote(cur)}</p>}
-   <div className="form-q"><span>When do you want to get started? *</span><div className="choice">{starts.map((o,i)=><label key={o.v}><input type="radio" name="start" value={o.v} required={i===0} onChange={()=>setStart(o.v)}/><span>{o.label}</span></label>)}</div></div>
-   {start==='date'&&<label>Your start date *<input type="date" name="date" required min={today}/></label>}
-   <label><span>What do you use today?<small>optional</small></span><input name="tools" maxLength={200} placeholder="Slack, WhatsApp groups, Google Drive, Trello"/></label>
-   <label><span>Anything else we should know?<small>optional</small></span><textarea name="message" maxLength={2000} placeholder="What’s not working today, and what a good result looks like for you"/></label>
-  </fieldset>
-  <input name="hp" tabIndex={-1} autoComplete="off" style={{display:'none'}} aria-hidden/>
+ // Single-choice steps move on by themselves once the answer is given.
+ const pick=<K extends keyof Data>(k:K,v:Data[K],auto=true)=>{set(k,v);if(auto)setTimeout(()=>setStep(s=>s+1),220);};
+ if(ok)return <div className="wiz-done"><span><Check/></span><h3>Thanks, {d.name.split(/\s+/)[0]}. Your request is in.</h3><p>{ok}</p>{onDone&&<button type="button" className="btn btn-dark" onClick={onDone}>Close</button>}</div>;
+ const opts=(k:'size'|'role'|'authority'|'start',list:{v:string;label:string}[],auto=true)=><div className="wiz-opts">{list.map((o,i)=><button key={o.v} type="button" className={d[k]===o.v?'on':''} onClick={()=>pick(k,o.v,auto)}><kbd>{String.fromCharCode(65+i)}</kbd>{o.label}</button>)}</div>;
+ return <div className="wiz" ref={box} onKeyDown={e=>{if(e.key==='Enter'&&!(e.target instanceof HTMLTextAreaElement)&&!(e.target instanceof HTMLButtonElement)){e.preventDefault();void next();}}}>
+  <div className="wiz-top"><div className="wiz-bar"><i style={{width:`${((step+1)/STEPS)*100}%`}}/></div><small>{step+1} of {STEPS}</small></div>
+  <input ref={hp} name="hp" tabIndex={-1} autoComplete="off" style={{display:'none'}} aria-hidden/>
+  <div className="wiz-step" key={step}>
+   {step===0&&<><h3>Which of these sound familiar?</h3><p>Pick any that happen at your agency today.</p>
+    <div className="wiz-opts multi">{pains.map((p,i)=>{const on=d.pains.includes(p);return <button key={p} type="button" className={on?'on':''} aria-pressed={on} onClick={()=>set('pains',on?d.pains.filter(x=>x!==p):p===noneYet?[p]:[...d.pains.filter(x=>x!==noneYet),p])}><kbd>{on?<Check/>:String.fromCharCode(65+i)}</kbd>{p}</button>;})}</div></>}
+   {step===1&&<><h3>How big is your team?</h3><p>Everyone who would use ZARN, including freelancers.</p>{opts('size',sizes.map(s=>({v:s,label:s})))}</>}
+   {step===2&&<><h3>What’s your role?</h3>{opts('role',roles.map(r=>({v:r,label:r})),false)}
+    <h3 className="wiz-sub">Who signs off on this?</h3>{opts('authority',authority,false)}</>}
+   {step===3&&<><h3>When do you want to get started?</h3>{opts('start',starts,false)}
+    {d.start==='date'&&<label className="wiz-field">Your start date<input type="date" min={today} value={d.date} onChange={e=>set('date',e.target.value)}/></label>}</>}
+   {step===4&&<><h3>What budget have you set aside?</h3><p>For setup, branding and the first year. A rough figure is fine.</p>
+    <div className="wiz-money"><select value={d.currency} onChange={e=>set('currency',e.target.value as Currency)} aria-label="Currency">{currencies.map(c=><option key={c.code} value={c.code}>{c.symbol} {c.code}</option>)}</select>
+     <input inputMode="numeric" autoComplete="off" placeholder="e.g. 5,000,000" aria-label="Budget amount" value={d.amount} onChange={e=>{const x=e.target.value.replace(/[^0-9]/g,'').slice(0,12);set('amount',x?Number(x).toLocaleString('en-US'):'');}}/></div>
+    {below&&<p className="form-msg note">{floorNote(d.currency)}</p>}</>}
+   {step===5&&<><h3>Tell us about your company</h3>
+    <label className="wiz-field">Company name<input value={d.company} maxLength={120} autoComplete="organization" placeholder="Your Agency" onChange={e=>set('company',e.target.value)}/></label>
+    <label className="wiz-field">Website<input value={d.site} maxLength={200} autoComplete="url" inputMode="url" placeholder="youragency.com" onChange={e=>set('site',e.target.value)}/></label>
+    <label className="wiz-field"><span>What do you use today?<small>optional</small></span><input value={d.tools} maxLength={200} placeholder="Slack, WhatsApp groups, Google Drive, Trello" onChange={e=>set('tools',e.target.value)}/></label></>}
+   {step===6&&<><h3>Where should we send the meeting link?</h3>
+    <label className="wiz-field">Full name<input value={d.name} maxLength={80} autoComplete="name" placeholder="Amara Okonkwo" onChange={e=>set('name',e.target.value)}/></label>
+    <label className="wiz-field">Work email<input type="email" value={d.email} maxLength={120} autoComplete="email" placeholder="you@youragency.com" onChange={e=>set('email',e.target.value)}/></label>
+    <label className="wiz-field"><span>Phone or WhatsApp<small>optional</small></span><input value={d.phone} maxLength={40} autoComplete="tel" placeholder="+234 800 000 0000" onChange={e=>set('phone',e.target.value)}/></label>
+    <label className="wiz-field"><span>Anything else we should know?<small>optional</small></span><textarea value={d.message} maxLength={2000} rows={3} placeholder="What’s not working today, and what a good result looks like" onChange={e=>set('message',e.target.value)}/></label></>}
+  </div>
   {err&&<p className="form-msg err" role="alert">{err}</p>}
-  <button className="btn btn-dark btn-wide" disabled={busy}>{busy?'Sending…':'Request a demo'}</button>
-  <p className="form-legal">We only use these details to arrange your demo. Every request is read by a person.</p>
- </form>;
+  <div className="wiz-nav">
+   {step>0?<button type="button" className="wiz-back" onClick={()=>{setErr('');setStep(s=>s-1);}}><ArrowLeft/>Back</button>:<span/>}
+   <button type="button" className="btn btn-dark" disabled={busy} onClick={()=>void next()}>{step===STEPS-1?(busy?'Sending…':'Request a demo'):step===0&&!d.pains.length?'Skip':'Continue'}{step<STEPS-1&&<ArrowRight/>}</button>
+  </div>
+  {step===STEPS-1&&<p className="form-legal">We only use these details to arrange your demo. Every request is read by a person.</p>}
+ </div>;
 }

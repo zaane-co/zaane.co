@@ -8,6 +8,9 @@ export const currencies=[
 ] as const;
 export type Currency=typeof currencies[number]['code'];
 export const floorNote=(c:Currency)=>{const x=currencies.find(o=>o.code===c)!;return `ZARN is a full, done-for-you licence. Most teams invest ${x.symbol}${x.floor.toLocaleString('en-US')} or more for setup, branding and their first year of updates. You can still send this, and we’ll tell you honestly if it’s a fit.`;};
+// "Which of these sound familiar?" Shown first in the demo form, and listed on the lead.
+export const noneYet='None of these yet';
+export const pains=['Client files and approvals get lost in WhatsApp','We pay for too many separate tools','Passwords and logins get shared in chat','I can’t see who is working on what','Clients keep chasing us for updates','Invoices and money live in spreadsheets',noneYet];
 export const roles=['Founder or CEO','Operations or COO','Head of a team','IT or engineering','Other'];
 export const authority=[
  {v:'decide',label:'I make the decision'},
