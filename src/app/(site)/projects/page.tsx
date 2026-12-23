@@ -49,7 +49,6 @@ export default async function Page() {
     <main id="main" className="sv">
       <section className="sv-panel sv-light sv-hero">
         <SiteHeader variant="inset" />
-        <span className="sv-eyebrow"><i /> Projects</span>
         <h1>
           Good ideas,
           <br />
