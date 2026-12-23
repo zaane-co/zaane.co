@@ -28,7 +28,7 @@ export function Faq({items,title=<>Have questions?<br/>Find answers.</>,more=tru
  </div>;
 }
 
-export function Cta({title=<>Ready to give your agency<br/>a workspace it owns?</>,text='Book a 30-minute demo. We’ll show you ZARN, how the install works and what it costs to run.'}:{title?:React.ReactNode;text?:string}){
+export function Cta({title=<>Ready to give your agency{' '}<br/>a workspace it owns?</>,text='Book a 30-minute demo. We’ll show you ZARN, how the install works and what it costs to run.'}:{title?:React.ReactNode;text?:string}){
  return <section className="sec dark cta" data-dark>
   <div className="wrap">
    <h2 className="rv">{title}</h2>

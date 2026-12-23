@@ -20,7 +20,7 @@ export default function Features(){
     <div className="hero-actions"><Link href="/products/zarn/contact" className="btn btn-light">Book a demo</Link><Link href="/products/zarn/pricing" className="btn btn-dark">View pricing</Link></div>
    </div>
    <div className="wrap" style={{padding:0}}><ShaderBand className="light" >
-    <div className="askbox" style={{position:'absolute',left:'24%',top:'50%',transform:'translateY(-50%)',width:340}}><label>Ask ZARN</label><div className="field">What did I miss in Northwind?</div><div className="ask-input" style={{margin:0}}>@ client space<i/></div></div>
+    <div className="askbox fx-ask" style={{position:'absolute',left:'24%',top:'50%',transform:'translateY(-50%)',width:340}}><label>Ask ZARN</label><div className="field">What did I miss in Northwind?</div><div className="ask-input" style={{margin:0}}>@ client space<i/></div></div>
     <div className="steps-float">{floats.map(([a,b],i)=><div key={a} style={{animationDelay:`${.3+i*.25}s`,flexDirection:'column',alignItems:'flex-start',gap:2}}><b style={{fontWeight:500}}>{a}</b><small style={{color:'#888'}}>{b}</small></div>)}</div>
    </ShaderBand></div>
   </section>
@@ -48,6 +48,6 @@ export default function Features(){
   </section>
 
   <section className="sec"><div className="wrap"><Faq items={pick('Can we call it something other than ZARN?','Does it work on phones?','Who can see money and invoices?','Can we add clients or freelancers?','Will ZARN get new features?')}/></div></section>
-  <Cta title={<>Want to see a feature<br/>in action?</>} text="Tell us which parts matter most to your team and we’ll walk you through them in the demo."/>
+  <Cta title={<>Want to see a feature{' '}<br/>in action?</>} text="Tell us which parts matter most to your team and we’ll walk you through them in the demo."/>
  </>;
 }

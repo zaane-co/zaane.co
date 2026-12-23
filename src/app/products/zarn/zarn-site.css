@@ -830,3 +830,24 @@
 .zl .zui{transition:background .3s,color .3s}
 .zl .z-slot{height:84px;border-radius:10px;border:1px dashed var(--z-border)}
 
+
+/* Hand-written, keep when regenerating. The Zaane site's bottom blur strip doesn't belong on ZARN pages. */
+body:has(.zl) [data-edge-blur]{display:none}
+/* Phone fixes */
+@media(max-width:700px){
+ .zl .fx-ask{left:24px!important;right:24px;top:32px!important;transform:none!important;width:auto!important}
+ .zl .fx-ask~.steps-float{left:24px;right:24px;top:auto;bottom:32px;transform:none;width:auto;gap:8px}
+ .zl .hero-split .band{min-height:340px}
+ .zl .uc-pic{min-height:380px}
+ .zl .uc-z{left:16px;right:16px;top:20px;bottom:84px}
+ .zl .brand-vis{min-height:400px}
+ .zl .win{left:20px;right:20px;top:56px;bottom:auto;border-radius:10px;padding:14px 16px}
+ .zl .win .pics i{height:64px}
+ .zl .ft-col{margin-bottom:28px}
+ .zl .ft-top{padding-bottom:12px}
+ .zl .row-panel{min-height:260px}
+ .zl .cards3 .pic{height:200px}
+ .zl .cmp thead th{font-size:12px;line-height:16px;padding:14px 6px}
+ .zl .cmp thead th:first-child{padding-left:0}
+ .zl .cta h2 br{display:none}
+}

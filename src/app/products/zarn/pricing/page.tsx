@@ -48,6 +48,6 @@ export default function Pricing(){
   </div></section>
 
   <section className="sec"><div className="wrap"><Faq items={pick('Is this a monthly subscription?','Who pays for hosting?','Do we get the source code?','Will ZARN get new features?','What happens if the licence ends?')}/></div></section>
-  <Cta title={<>Get a quote<br/>for your team</>} text="Tell us your team size and what you need, and we’ll send you a quote with the install timeline."/>
+  <Cta title={<>Get a quote{' '}<br/>for your team</>} text="Tell us your team size and what you need, and we’ll send you a quote with the install timeline."/>
  </>;
 }
