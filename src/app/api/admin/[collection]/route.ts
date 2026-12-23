@@ -68,6 +68,7 @@ export async function POST(request:Request,{params}:{params:Promise<{collection:
   if(collection==='projects'&&user.role!=='editor'){const add=spec.fields.filter(f=>f.taxonomy&&values[f.key]).map(f=>({kind:f.key,name:String(values[f.key])}));if(add.length)await db.from('project_categories').upsert(add,{onConflict:'kind,name',ignoreDuplicates:true});}
   const result=body.id?await db.from(collection).update(values).eq('id',body.id).select('id'):await db.from(collection).insert(values).select('id');
   if(result.error||!result.data?.length)return Response.json({error:result.error?.code==='23505'?'That slug or key already exists.':'Could not save. Check your fields and publishing permissions.'},{status:400});
+  revalidatePath('/','layout');return Response.json({ok:true,id:result.data[0].id});
  }
  revalidatePath('/','layout');return Response.json({ok:true});
 }

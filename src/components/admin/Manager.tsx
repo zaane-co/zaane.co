@@ -34,7 +34,7 @@ export default function Manager({collection,rows,role,options,gallery={},openId}
  const close=()=>{setSelected(null);setDeleting(false);};
  useEffect(()=>{if(!selected)return;const h=(e:KeyboardEvent)=>{if(e.key==='Escape')close();};window.addEventListener('keydown',h);return()=>window.removeEventListener('keydown',h);},[selected]);
  const valuesOf=(row:Row)=>Object.fromEntries(spec.fields.map(f=>[f.key,Array.isArray(row[f.key])?(row[f.key] as string[]).join(', '):row[f.key]??(f.key==='author_name'?'Zaane Studio':f.type==='select'&&!f.taxonomy?(f.options?.[0]||''):f.key==='rating'?5:f.key==='order'?0:'')])) as Row;
- function edit(row:Row){setSelected(row);setValues(valuesOf(row));setMessage('');setDeleting(false);setPreview(false);}
+ function edit(row:Row){if(collection==='projects'){router.push(`/admin/projects/${row.id||'new'}`);return;}setSelected(row);setValues(valuesOf(row));setMessage('');setDeleting(false);setPreview(false);}
  // Row actions (status, feature, duplicate, delete) save straight from the table.
  const [menu,setMenu]=useState<string|null>(null),[confirmDelete,setConfirmDelete]=useState<Row|null>(null),[working,setWorking]=useState<string|null>(null);
  async function quick(row:Row|null,action:'save'|'delete',patch:Row={},done='Saved.'){
