@@ -166,7 +166,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
    </nav>
    <aside className="zn-sidebar">
     <div className="zn-workspace">
-     <button type="button" className="zn-ws-btn" onClick={()=>setMenu(v=>!v)} aria-expanded={menu}><b>{area==='chat'?workspace:area==='business'?'Business':area==='finance'?'Finance':area==='performance'?'Performance':area==='projects'?'Projects':'Clients'}</b>{guest&&<span className="zn-guest-tag">Guest</span>}<ChevronDown size={14}/></button>
+     <button type="button" className="zn-ws-btn" onClick={()=>setMenu(v=>!v)} aria-expanded={menu}><b>{area==='chat'?workspace:area==='business'?'Business':area==='finance'?'Finance':area==='performance'?'Performance':area==='projects'?'Projects':guest?'Your space':'Clients'}</b>{guest&&<span className="zn-guest-tag">Client</span>}<ChevronDown size={14}/></button>
      {area==='chat'&&<button type="button" className="zn-icon" aria-label="New message" data-tip="New message" onClick={()=>setDialog('dm')}><MessageSquarePlus size={17}/></button>}
      {area==='clients'&&canAddClient&&<button type="button" className="zn-icon" aria-label="Add client" data-tip="Add client" onClick={()=>setDialog('client')}><Plus size={18}/></button>}
      {menu&&<><button type="button" className="zn-scrim" aria-label="Close" onClick={()=>setMenu(false)}/><div className="zn-menu">
@@ -275,7 +275,7 @@ export default function ZarnShell({children,workspace='ZARN'}:{children:React.Re
        </>}
       {staffAdmin||me.staffRole==='finance'||me.staffRole==='finance_staff'||me.staffRole==='sales'?<a className="zn-nav-item" href="/admin/invoices" target="_blank" rel="noopener noreferrer"><LayoutDashboard size={15}/><span>Invoices (admin)</span></a>:null}
       {canAddClient&&<button type="button" className="zn-nav-item zn-add-client" onClick={()=>setDialog('client')}><Plus size={15}/><span>Add client</span></button>}
-      {section('myclients',staffAdmin?'All client spaces':'My clients',shownClients.length?shownClients.map(c=><ChannelRow key={c.id} c={c}/>):<p className="zn-nav-note">{clients.length?'No match.':'No client spaces yet. When you’re added to a client, it shows up here.'}</p>)}
+      {section('myclients',guest?'Your space':staffAdmin?'All client spaces':'My clients',shownClients.length?shownClients.map(c=><ChannelRow key={c.id} c={c}/>):<p className="zn-nav-note">{clients.length?'No match.':'No client spaces yet. When you’re added to a client, it shows up here.'}</p>)}
       {archivedClients.length>0&&section('archivedclients',`Archived · ${archivedClients.length}`,archivedClients.map(c=><ChannelRow key={c.id} c={c}/>))}
      </>}
     </div>

@@ -169,8 +169,8 @@ function ChannelIntro({c}:{c:ZChannel}){
   <p>This is the start of your direct conversation with {peer.display_name.split(' ')[0]}.</p>
   <button type="button" className="zn-btn" onClick={()=>profile(peer.user_id)}><UserRound size={14}/>View profile</button></div>;
  return <div className="zn-intro"><span className="zn-intro-icon">{c.kind==='dm'?'@':c.kind==='client'?<Briefcase size={22}/>:c.kind==='project'?<FolderKanban size={22}/>:c.kind==='private'?<Lock size={22}/>:<Hash size={24}/>}</span>
-  <h2>{c.kind==='dm'?title(c):c.kind==='client'?`${title(c)} team chat`:c.kind==='project'?`${c.name} team chat`:`Welcome to #${c.name}`}</h2>
-  <p>{c.kind==='client'?'Private to this client’s team and admins. Nobody else on ZARN can see it.':c.kind==='project'?'Everyone on this project is here. Add people to the project and they join the chat too.':c.kind==='dm'?'This is the start of your direct conversation.':c.crm_feed?`CRM updates (${c.crm_feed==='leads'?'new leads and stage changes':'invoices sent and paid'}) are posted here automatically.`:c.topic||'This is the very beginning of the channel.'}</p></div>;
+  <h2>{c.kind==='dm'?title(c):c.kind==='client'?(me.account_type==='guest'?`Welcome to your ${title(c)} space`:`${title(c)} team chat`):c.kind==='project'?`${c.name} team chat`:`Welcome to #${c.name}`}</h2>
+  <p>{c.kind==='client'?(me.account_type==='guest'?'Only you, your colleagues and the Zaane team on your project can see this chat. Ask questions, share files and get updates here.':'Private to this client’s team and the client contacts you invite. Nobody else on ZARN can see it.'):c.kind==='project'?'Everyone on this project is here. Add people to the project and they join the chat too.':c.kind==='dm'?'This is the start of your direct conversation.':c.crm_feed?`CRM updates (${c.crm_feed==='leads'?'new leads and stage changes':'invoices sent and paid'}) are posted here automatically.`:c.topic||'This is the very beginning of the channel.'}</p></div>;
 }
 
 function Thread({parent,typers,onTyping,onClose}:{parent:ZMessage;typers:string[];onTyping:()=>void;onClose:()=>void}){

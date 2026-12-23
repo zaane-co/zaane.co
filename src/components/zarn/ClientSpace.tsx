@@ -9,7 +9,9 @@ import ClientVault from './ClientVault';
 import NotesPanel from './NotesPanel';
 import {ClientDeliverables,ClientReceipts,ClientReminders} from './ClientCare';
 import {dueText,dueTone} from '@/lib/zarn-care';
-import {useState,useTransition} from 'react';
+import {useEffect,useState,useTransition} from 'react';
+import {Download,Paperclip,Users} from 'lucide-react';
+import type {ZAttachment,ZMember} from '@/lib/zarn';
 import {useRouter} from 'next/navigation';
 import {StickyNote,KeyRound,FolderKanban,Check,ExternalLink,FileText,Link2,Lock,Mail,MessageSquare,Phone,Receipt,ListChecks,LayoutGrid,History,UserPlus,X,Archive,Bell,PackageCheck,ReceiptText,ArchiveRestore,Ellipsis,Trash2} from 'lucide-react';
 import {money,ago,dueLabel,dueState,invoiceState,invoiceStateStyle,fmtDate,type InvoiceStatus} from '@/lib/crm';
@@ -239,14 +241,54 @@ function DeleteClient({leadId,name,onClose}:{leadId:string;name:string;onClose:(
 }
 
 // What a client's own person sees: just the shared chat with the team, nothing internal.
+// What the client's own people see: the shared chat, who is in the room, and the files posted in it. Nothing internal.
 export function ClientGuestSpace({name,channelId}:{name:string;channelId:string}){
+ const z=useZarn();
+ const [tab,setTab]=useState<'chat'|'files'|'people'>('chat');
+ const [ids,setIds]=useState<string[]>([]),[files,setFiles]=useState<GuestFile[]|null>(null);
+ useEffect(()=>{
+  let live=true;
+  void (async()=>{
+   const [{data:m},{data:msgs}]=await Promise.all([
+    z.db.from('zarn_channel_members').select('user_id').eq('channel_id',channelId),
+    z.db.from('zarn_messages').select('id,user_id,attachments,created_at').eq('channel_id',channelId).neq('attachments','[]').is('deleted_at',null).order('created_at',{ascending:false}).limit(300),
+   ]);
+   if(!live)return;
+   setIds(((m??[]) as {user_id:string}[]).map(r=>r.user_id));
+   setFiles(((msgs??[]) as {id:string;user_id:string|null;attachments:ZAttachment[];created_at:string}[]).flatMap(x=>(x.attachments??[]).map((a,i)=>({key:`${x.id}:${i}`,a,at:x.created_at,user_id:x.user_id,src:`/api/zarn/files?m=${x.id}&i=${i}`}))));
+  })();
+  return ()=>{live=false;};
+ },[z.db,channelId,tab]);
+ const people=ids.map(id=>z.people[id]).filter((p):p is ZMember=>!!p&&!p.deactivated_at);
+ const team=people.filter(p=>p.account_type!=='guest'),yours=people.filter(p=>p.account_type==='guest');
+ const row=(p:ZMember)=><li key={p.user_id} className="zn-guest-person"><Avatar m={p} size={36} online={z.online.has(p.user_id)}/><div><b>{p.display_name}{p.user_id===z.me.user_id?' (you)':''}</b><small>{p.account_type==='guest'?(p.title||name):(p.title||'Zaane team')}</small></div></li>;
+ const tabs:[typeof tab,string,React.ReactNode,number?][]=[['chat','Chat',<MessageSquare key="c" size={14}/>],['files','Shared files',<Paperclip key="f" size={14}/>,files?.length],['people','People',<Users key="p" size={14}/>,people.length]];
  return <div className="zn-client is-guest">
   <header className="zn-client-head">
    <div className="zn-client-title">
     <span className="zn-client-mark" style={{background:'#f10c45'}}>{name.slice(0,1).toUpperCase()}</span>
-    <div><h1>{name}</h1><p>Your space with the Zaane team</p></div>
+    <div><h1>{name}</h1><p>Your private space with the Zaane team</p></div>
    </div>
+   {team.length>0&&<div className="zn-client-meta"><div className="zn-team-stack" title={team.map(p=>p.display_name).join(', ')}>{team.slice(0,5).map(p=><Avatar key={p.user_id} m={p} size={28} online={z.online.has(p.user_id)}/>)}{team.length>5&&<span className="zn-more">+{team.length-5}</span>}</div></div>}
   </header>
-  <div className="zn-client-body"><ChannelView id={channelId} embedded/></div>
+  <nav className="zn-client-tabs" role="tablist">{tabs.map(([k,l,icon,n])=><button key={k} type="button" role="tab" aria-selected={tab===k} className={tab===k?'is-on':''} onClick={()=>setTab(k)}>{icon}{l}{n?<span>{n}</span>:null}</button>)}</nav>
+  <div className="zn-client-body">
+   {tab==='chat'&&<ChannelView id={channelId} embedded/>}
+   {tab==='files'&&<div className="zn-guest-pane" data-lenis-prevent>
+    <p className="zn-guest-note">Everything shared in your chat, by you or by the team. Post a file in the chat to add it here.</p>
+    {files===null?<p className="zn-loading">Loading…</p>:files.length?<ul className="zn-guest-files">{files.map(f=><li key={f.key}>
+     <span className="zn-guest-ext">{(f.a.name.split('.').pop()||'file').slice(0,4)}</span>
+     <div><a href={f.src} target="_blank" rel="noopener noreferrer"><b>{f.a.name}</b></a><small>{fsize(f.a.size)} · {z.people[f.user_id??'']?.display_name??'Someone'} · {fmtDate(f.at)}</small></div>
+     <a className="zn-btn" href={`${f.src}&download=1`} aria-label={`Download ${f.a.name}`}><Download size={14}/>Download</a>
+    </li>)}</ul>:<div className="zn-empty-state"><h2>No files yet</h2><p>Files you or the team post in the chat will show up here.</p></div>}
+   </div>}
+   {tab==='people'&&<div className="zn-guest-pane" data-lenis-prevent>
+    <h3 className="zn-guest-h">The Zaane team on your project</h3>
+    <ul className="zn-guest-people">{team.map(row)}</ul>
+    {yours.length>0&&<><h3 className="zn-guest-h">From {name}</h3><ul className="zn-guest-people">{yours.map(row)}</ul></>}
+   </div>}
+  </div>
  </div>;
 }
+type GuestFile={key:string;a:ZAttachment;at:string;user_id:string|null;src:string};
+const fsize=(n=0)=>n>1024*1024?`${(n/1024/1024).toFixed(1)} MB`:`${Math.max(1,Math.round(n/1024))} KB`;
