@@ -10,6 +10,19 @@ const STEPS=7;
 
 export default function DemoForm({onDone}:{onDone?:()=>void}){
  const [d,setD]=useState<Data>(empty),[step,setStep]=useState(0),[busy,setBusy]=useState(false),[err,setErr]=useState(''),[ok,setOk]=useState(''),hp=useRef<HTMLInputElement>(null),box=useRef<HTMLDivElement>(null);
+ // Saved as an unfinished lead once there's a valid email, then updated as they go, so nothing is lost if they leave.
+ const token=useRef(''),queue=useRef<Promise<void>>(Promise.resolve()),last=useRef('');
+ const save=(x:Data,at:number)=>{
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.email.trim()))return;
+  const snap=JSON.stringify({...x,step:at});
+  // One save at a time, so the first one's lead is the one every later save updates.
+  queue.current=queue.current.then(async()=>{
+   if(snap===last.current)return;last.current=snap;
+   try{const r=await fetch('/api/zarn-licence',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,body:JSON.stringify({...x,mode:'partial',step:at,token:token.current||undefined})});
+    const j=await r.json().catch(()=>({}));if(j.token)token.current=j.token;}catch{}
+  });
+ };
+ useEffect(()=>{if(step!==0)return;const h=setTimeout(()=>save(d,0),700);return()=>clearTimeout(h);},[d.name,d.email,d.phone]); // eslint-disable-line react-hooks/exhaustive-deps
  const set=<K extends keyof Data>(k:K,v:Data[K])=>{setD(x=>({...x,[k]:v}));setErr('');};
  const n=Number(d.amount.replace(/[^0-9]/g,'')),below=n>0&&n<currencies.find(c=>c.code===d.currency)!.floor;
  const today=new Date().toISOString().slice(0,10);
@@ -27,16 +40,17 @@ export default function DemoForm({onDone}:{onDone?:()=>void}){
  };
  async function next(){
   const p=problem();if(p){setErr(p);return;}
-  if(step<STEPS-1){setStep(s=>s+1);return;}
+  if(step<STEPS-1){save(d,step+1);setStep(s=>s+1);return;}
   setBusy(true);setErr('');
   try{
-   const r=await fetch('/api/zarn-licence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...d,hp:hp.current?.value||''})});
+   await queue.current;
+   const r=await fetch('/api/zarn-licence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...d,hp:hp.current?.value||'',token:token.current||undefined})});
    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Something went wrong. Try again.');
    setOk(below?'We’ve emailed you a copy. We’ll reply within 48 hours with an honest answer on whether ZARN fits right now.':'We’ve emailed you a copy. A meeting link will follow within 48 hours.');
   }catch(x){setErr(x instanceof Error?x.message:'Something went wrong. Try again.');}finally{setBusy(false);}
  }
  // Single-choice steps move on by themselves once the answer is given.
- const pick=<K extends keyof Data>(k:K,v:Data[K],auto=true)=>{set(k,v);if(auto)setTimeout(()=>setStep(s=>s+1),220);};
+ const pick=<K extends keyof Data>(k:K,v:Data[K],auto=true)=>{set(k,v);if(auto){save({...d,[k]:v},step+1);setTimeout(()=>setStep(s=>s+1),220);}};
  if(ok)return <div className="wiz-done"><span><Check/></span><h3>Thanks, {d.name.split(/\s+/)[0]}. Your request is in.</h3><p>{ok}</p>{onDone&&<button type="button" className="btn btn-dark" onClick={onDone}>Close</button>}</div>;
  const opts=(k:'size'|'role'|'authority'|'start',list:{v:string;label:string}[],auto=true)=><div className="wiz-opts">{list.map((o,i)=><button key={o.v} type="button" className={d[k]===o.v?'on':''} onClick={()=>pick(k,o.v,auto)}><kbd>{String.fromCharCode(65+i)}</kbd>{o.label}</button>)}</div>;
  return <div className="wiz" ref={box} onKeyDown={e=>{if(e.key==='Enter'&&!(e.target instanceof HTMLTextAreaElement)&&!(e.target instanceof HTMLButtonElement)){e.preventDefault();void next();}}}>
