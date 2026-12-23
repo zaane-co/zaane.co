@@ -91,7 +91,8 @@ export default function ClientSpace({data}:{data:SpaceData}){
      {data.canStudio&&<a href={`/admin/invoices/${i.id}`} target="_blank" rel="noopener noreferrer" aria-label="Open in admin"><ExternalLink size={14}/></a>}</li>;})}</ul>
      :<p className="zn-note">No invoices for this client yet.</p>}</div></div>}
   </div>
-  {adding&&<TeamDialog data={data} onClose={()=>setAdding(false)} onSave={async(add,remove)=>{if(await act({action:'team',add,remove},'Team updated.')){setAdding(false);await z.reload();}}}/>}
+  {adding&&<TeamDialog data={data} onClose={()=>setAdding(false)} onSave={async(add,remove)=>{if(await act({action:'team',add,remove},'Team updated.')){setAdding(false);await z.reload();}}}
+   onInvite={async(name,email)=>{const r=await zarnApi<{emailed:boolean;existing:boolean}>('/api/zarn/clients',{action:'invite_client',lead_id:lead.id,name,email});await z.reload();start(()=>router.refresh());return r.emailed?`Invite sent to ${email}.`:r.existing?`${name} was added. The email didn’t send, so tell them to sign in.`:`${name} was added, but the invite email didn’t send. Check the Resend settings.`;}}/>}
  </div>;
 }
 
@@ -185,9 +186,11 @@ function Activity({data}:{data:SpaceData}){
  </div></div>;
 }
 
-function TeamDialog({data,onClose,onSave}:{data:SpaceData;onClose:()=>void;onSave:(add:string[],remove:string[])=>Promise<void>}){
+function TeamDialog({data,onClose,onSave,onInvite}:{data:SpaceData;onClose:()=>void;onSave:(add:string[],remove:string[])=>Promise<void>;onInvite:(name:string,email:string)=>Promise<string>}){
  const z=useZarn(),confirm=useConfirm();
  const [sel,setSel]=useState<string[]>([]),[q,setQ]=useState(''),[busy,setBusy]=useState(false);
+ const [gName,setGName]=useState(''),[gEmail,setGEmail]=useState(''),[msg,setMsg]=useState('');
+ const guests=z.members.filter(m=>!m.deactivated_at&&m.account_type==='guest'&&data.team.includes(m.user_id));
  const staff=z.members.filter(m=>!m.deactivated_at&&m.account_type==='member');
  const onTeam=staff.filter(m=>data.team.includes(m.user_id)),pool=staff.filter(m=>!data.team.includes(m.user_id)&&`${m.display_name} ${m.title}`.toLowerCase().includes(q.toLowerCase()));
  async function run(add:string[],remove:string[]){setBusy(true);try{await onSave(add,remove);}finally{setBusy(false);}}
@@ -196,7 +199,16 @@ function TeamDialog({data,onClose,onSave}:{data:SpaceData;onClose:()=>void;onSav
   <p className="zn-note">Only these people (and admins) can see this client’s space and chat.</p>
   <p className="zn-section-label">On this client · {onTeam.length}</p>
   <ul className="zn-list zn-member-list">{onTeam.length?onTeam.map(m=><li key={m.user_id}><div className="zn-person"><Avatar m={m} size={28}/><span><b>{m.display_name}</b><small>{m.title||m.email}</small></span><button type="button" className="zn-remove" disabled={busy} onClick={async()=>{if(await confirm({title:`Remove ${m.display_name}?`,message:'They will lose access to this client’s space and chat.',confirm:'Remove',danger:true}))void run([],[m.user_id]);}}>Remove</button></div></li>):<li className="zn-note">No one yet. Add people below.</li>}</ul>
-  <p className="zn-section-label">Add people</p>
+  <p className="zn-section-label">Client contacts · {guests.length}</p>
+  <p className="zn-note">People from the client. They only see this chat and what’s shared in it, never your brief, Vault, tasks, notes or anything else on ZARN.</p>
+  {guests.length>0&&<ul className="zn-list zn-member-list">{guests.map(m=><li key={m.user_id}><div className="zn-person"><Avatar m={m} size={28}/><span><b>{m.display_name}<span className="zn-guest-tag">Client</span></b><small>{m.email}</small></span><button type="button" className="zn-remove" disabled={busy} onClick={async()=>{if(await confirm({title:`Remove ${m.display_name}?`,message:'They lose access to this client space straight away.',confirm:'Remove',danger:true}))void run([],[m.user_id]);}} aria-label={`Remove ${m.display_name}`}><X size={14}/></button></div></li>)}</ul>}
+  <form className="zn-invite-client" onSubmit={async e=>{e.preventDefault();setBusy(true);setMsg('');try{setMsg(await onInvite(gName.trim(),gEmail.trim()));setGName('');setGEmail('');}catch(err){setMsg(err instanceof Error?err.message:'Could not send the invite.');}finally{setBusy(false);}}}>
+   <input className="zn-input" placeholder="Their name" value={gName} onChange={e=>setGName(e.target.value)} required maxLength={80}/>
+   <input className="zn-input" type="email" placeholder="Their email" value={gEmail} onChange={e=>setGEmail(e.target.value)} required maxLength={254}/>
+   <button type="submit" className="zn-btn is-primary" disabled={busy||!gName.trim()||!gEmail.trim()}><Mail size={14}/>Invite</button>
+  </form>
+  {msg&&<p className="zn-note">{msg}</p>}
+  <p className="zn-section-label">Add people from your team</p>
   <input className="zn-input" placeholder="Search staff" value={q} onChange={e=>setQ(e.target.value)}/>
   <ul className="zn-list zn-list-scroll">{pool.map(m=><li key={m.user_id}><button type="button" className={sel.includes(m.user_id)?'is-on':''} onClick={()=>setSel(s=>s.includes(m.user_id)?s.filter(x=>x!==m.user_id):[...s,m.user_id])}><Avatar m={m} size={28}/><span><b>{m.display_name}</b><small>{m.title||m.email}</small></span>{sel.includes(m.user_id)&&<Check size={16} className="zn-check"/>}</button></li>)}</ul>
   <div className="zn-modal-foot"><button type="button" className="zn-btn" onClick={onClose}>Cancel</button><button type="button" className="zn-btn is-primary" disabled={busy||!sel.length} onClick={()=>void run(sel,[])}>Add {sel.length||''}</button></div>
@@ -223,4 +235,17 @@ function DeleteClient({leadId,name,onClose}:{leadId:string;name:string;onClose:(
   {err&&<p className="zn-error" role="alert">{err}</p>}
   <div className="zn-modal-foot"><button type="button" className="zn-btn" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="zn-btn is-danger" disabled={busy||!typed.trim()} onClick={()=>void go()}>{busy?'Deleting…':'Delete space'}</button></div>
  </div></div>;
+}
+
+// What a client's own person sees: just the shared chat with the team, nothing internal.
+export function ClientGuestSpace({name,channelId}:{name:string;channelId:string}){
+ return <div className="zn-client is-guest">
+  <header className="zn-client-head">
+   <div className="zn-client-title">
+    <span className="zn-client-mark" style={{background:'#f10c45'}}>{name.slice(0,1).toUpperCase()}</span>
+    <div><h1>{name}</h1><p>Your space with the Zaane team</p></div>
+   </div>
+  </header>
+  <div className="zn-client-body"><ChannelView id={channelId} embedded/></div>
+ </div>;
 }

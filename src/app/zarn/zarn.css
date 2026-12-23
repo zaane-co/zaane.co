@@ -4821,3 +4821,7 @@ html.zn-selecting .zn-tabbar{transform:translateY(110%);pointer-events:none}
 
 /* the header rule above stacks every div inside it; the button group and the invited faces must stay in a row */
 .zmr-top .zmr-top-acts,.zmr-top .zmr-invited,.zmr-top .zmr-stack{flex-direction:row}
+/* Client contacts: invite form in the client team dialog */
+.zn-invite-client{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin:8px 0 4px}
+@media(max-width:560px){.zn-invite-client{grid-template-columns:1fr}}
+.zn-member-list .zn-guest-tag{margin-left:6px;vertical-align:1px}

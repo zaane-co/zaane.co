@@ -1,14 +1,16 @@
 import {notFound,redirect} from 'next/navigation';
 import {zarnMember} from '@/lib/zarn-server';
-import {canManageTeams,canSeeInvoices,clientAccess} from '@/lib/zarn-clients';
+import {canManageTeams,canSeeInvoices,clientAccess,clientGuestAccess} from '@/lib/zarn-clients';
 import {lagosToday} from '@/lib/zarn-care';
-import ClientSpace,{type SpaceData} from '@/components/zarn/ClientSpace';
+import ClientSpace,{ClientGuestSpace,type SpaceData} from '@/components/zarn/ClientSpace';
 export const dynamic='force-dynamic';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // One client's space. Only its team and Studio admins get past the access check; everyone else gets a 404.
 export default async function Page({params}:{params:Promise<{id:string}>}){
  const {id}=await params;if(!uuid.test(id))notFound();
  const me=await zarnMember();if(!me)redirect('/zarn/login');
+ // The client's own people (guests) only get the shared chat, nothing we track internally.
+ if(me.account_type==='guest'){const g=await clientGuestAccess(me,id);if(!g)notFound();return <ClientGuestSpace key={id} name={g.name} channelId={g.channelId}/>;}
  const {db,channel,allowed}=await clientAccess(me,id);
  if(!channel||!allowed)notFound();
  const [{data:lead},{data:stages},{data:team},{data:tasks},{data:materials},{data:activities},invoices,{data:staff},{data:files},{data:reminders},{data:deliverables}]=await Promise.all([

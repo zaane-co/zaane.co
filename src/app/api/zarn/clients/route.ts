@@ -5,6 +5,7 @@ import {cleanHtml} from '@/lib/blog-html';
 import {deleteFile} from '@/lib/r2';
 import {canAddClients,canManageTeams,clientAccess,isStudioAdmin} from '@/lib/zarn-clients';
 import {currencies} from '@/lib/crm';
+import {clientOnlyGuests,inviteClientGuest} from '@/lib/zarn-client-invite';
 // Client spaces in ZARN. A client is a CRM lead plus a private conversation for the staff assigned to it.
 const id=z.uuid();
 const actions=z.discriminatedUnion('action',[
@@ -19,6 +20,7 @@ const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('delete_space'),lead_id:id,confirm:z.string().max(300)}),
  z.object({action:z.literal('brief'),lead_id:id,html:z.string().max(100000)}),
  z.object({action:z.literal('note'),lead_id:id,body:z.string().trim().min(1).max(5000)}),
+ z.object({action:z.literal('invite_client'),lead_id:id,name:z.string().trim().min(1,'Enter their name.').max(80),email:z.email('Enter a valid email.').max(254)}),
 ]);
 const fail=(error:string,status=400)=>Response.json({error},{status});
 export async function POST(request:Request){
@@ -65,7 +67,10 @@ export async function POST(request:Request){
    const add=await teamable(b.add);
    if(add.length){await db.from('zarn_channel_members').upsert(add.map(user_id=>({channel_id:channel.id,user_id})),{onConflict:'channel_id,user_id',ignoreDuplicates:true});
     await db.from('zarn_messages').insert({channel_id:channel.id,kind:'system',meta:{event:'members_added',by:me.user_id,users:add.join(',')}});}
-   if(b.remove.length){await db.from('zarn_channel_members').delete().eq('channel_id',channel.id).in('user_id',b.remove);
+   if(b.remove.length){const ending=await clientOnlyGuests(db,channel.id,b.remove);
+    await db.from('zarn_channel_members').delete().eq('channel_id',channel.id).in('user_id',b.remove);
+    // A client's person whose only place on ZARN was this space can't sign in any more.
+    if(ending.length)await db.from('zarn_members').update({expires_at:new Date().toISOString()}).in('user_id',ending);
     await db.from('zarn_messages').insert({channel_id:channel.id,kind:'system',meta:{event:'members_removed',by:me.user_id,users:b.remove.join(',')}});}
    return Response.json({ok:true});
   }
@@ -90,12 +95,25 @@ export async function POST(request:Request){
   }
   case 'archive':{
    if(!canManageTeams(me))return fail('Only admins and sales can archive clients.',403);
+   // Closing a client also ends access for the client's own people (guests whose only place was this space);
+   // restoring it lets them back in.
+   const guests=await clientOnlyGuests(db,channel.id);
    const {error}=await db.from('zarn_channels').update({archived_at:b.archived?new Date().toISOString():null}).eq('kind','client').eq('lead_id',b.lead_id);
-   return error?fail('Could not update the client.'):Response.json({ok:true});
+   if(error)return fail('Could not update the client.');
+   if(guests.length)await db.from('zarn_members').update({expires_at:b.archived?new Date().toISOString():null}).in('user_id',guests);
+   return Response.json({ok:true,guests:guests.length});
+  }
+  case 'invite_client':{
+   if(!canManageTeams(me))return fail('Only admins and sales can invite client contacts.',403);
+   if(channel.archived_at)return fail('Restore this client before inviting people.');
+   const {data:lead}=await db.from('leads').select('name,company').eq('id',b.lead_id).maybeSingle();if(!lead)return fail('Client not found.',404);
+   const r=await inviteClientGuest(db,{name:b.name,email:b.email,clientName:lead.company||lead.name,channelId:channel.id,by:{id:me.user_id,name:me.display_name,email:me.email}});
+   return r.ok?Response.json({ok:true,emailed:r.emailed,existing:r.existing}):fail(r.error);
   }
   case 'delete_space':{
    // Deletes the client's ZARN space and everything in it. The CRM record and invoices stay in the Studio admin.
    if(!isStudioAdmin(me))return fail('Only admins can delete a client space.',403);
+   {const ending=await clientOnlyGuests(db,channel.id);if(ending.length)await db.from('zarn_members').update({expires_at:new Date().toISOString()}).in('user_id',ending);}
    const {data:lead}=await db.from('leads').select('name,company').eq('id',b.lead_id).maybeSingle();
    const {data:ch}=await db.from('zarn_channels').select('id').eq('kind','client').eq('lead_id',b.lead_id).maybeSingle();
    if(!lead||!ch)return fail('That client space no longer exists.',404);

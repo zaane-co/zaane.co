@@ -26,7 +26,7 @@ const Row=({href,icon,label,sub,onClick,badge}:{href?:string;icon:React.ReactNod
 };
 
 export function HomeTab(){
- const {open}=useShell(),{starred,rooms,dms,guest,canCreate,badges}=useNav(),{me}=useZarn();
+ const {open}=useShell(),{starred,rooms,dms,guest,canCreate,badges,clients}=useNav(),{me}=useZarn();
  // iOS-style top bar: your photo (opens You) on the left, Activity and New message on the right.
  return <Screen title="Home" lead={<Link href="/zarn/you" className="zn-tab-me" aria-label="You"><Avatar m={me} size={32}/></Link>} action={<span className="zn-tab-actions">
    <Link href="/zarn/activity" className="zn-tab-action" aria-label="Activity"><Bell size={20}/></Link>
@@ -34,6 +34,7 @@ export function HomeTab(){
   <Invites/>
   {!guest&&<div className="zck-card zck-home"><ClockPanel compact/></div>}
   <button type="button" className="zn-search-bar" onClick={()=>open('search')}><Search size={16}/>Search messages</button>
+  {guest&&clients.length>0&&<Group label="Your space">{clients.map(c=><ChannelRow key={c.id} c={c} big/>)}</Group>}
   {starred.length>0&&<Group label="Starred">{starred.map(c=><ChannelRow key={c.id} c={c} big/>)}</Group>}
   <Group label="Channels" add={canCreate?()=>open('channel'):undefined}>
    {rooms.map(c=><ChannelRow key={c.id} c={c} big/>)}
