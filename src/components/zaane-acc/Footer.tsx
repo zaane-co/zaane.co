@@ -16,7 +16,7 @@ export default async function Footer(){
  return <footer className="ft" data-dark>
   <div className="wrap ft-top">
    <div className="ft-brand">
-    <Link href="/" className="hd-brand za-brand"><img src="/zaane-logo-light.svg" alt="zaane.co"/></Link>
+    <Link href="/" className="hd-brand za-brand"><img src="/zaane-logo-light.svg" alt="zaane.co" width={150} height={26}/></Link>
     <p>An independent design and development studio. Brands, websites, apps and first products, built properly.</p>
     <div className="ft-ask">Ask AI
      <a href={`https://chatgpt.com/?q=${q}`} target="_blank" rel="noreferrer" aria-label="Ask ChatGPT about Zaane"><Sparkles/></a>

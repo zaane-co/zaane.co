@@ -5,12 +5,12 @@
 body:has(.za) [data-edge-blur]{display:none}
 
 /* Logo: dark mark on the light bar, light mark when the bar sits over a dark section. */
-.za .za-brand img{width:auto;height:22px;border-radius:0}
+.zl.za .hd-brand.za-brand img{width:auto;height:22px;max-width:none;border-radius:0}
 .za .za-brand .lg-d{display:none}
 .za .hd.on-dark .za-brand .lg-l{display:none}
 .za .hd.on-dark .za-brand .lg-d{display:block}
 .za .hd-nav>a[aria-current="page"]{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px}
-.za .ft .za-brand img{height:26px}
+.zl.za .ft .hd-brand.za-brand img{height:26px}
 .za .za-social{display:flex;gap:18px;text-transform:capitalize}
 .za .za-social a{color:rgba(255,255,255,.75)}
 .za .tag svg path:last-child{stroke:var(--accent)}

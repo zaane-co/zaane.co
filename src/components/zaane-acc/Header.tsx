@@ -26,7 +26,7 @@ export default function Header(){
  const on=(href:string)=>path===href||path.startsWith(href+'/');
  return <header className={`hd${dark&&!open?' on-dark':''}${open?' open':''}`}>
   <div className="wrap">
-   <Link href="/" className="hd-brand za-brand" aria-label="Zaane home"><img className="lg-l" src="/zaane-logo.svg" alt="zaane.co"/><img className="lg-d" src="/zaane-logo-light.svg" alt=""/></Link>
+   <Link href="/" className="hd-brand za-brand" aria-label="Zaane home"><img className="lg-l" src="/zaane-logo.svg" alt="zaane.co" width={127} height={22}/><img className="lg-d" src="/zaane-logo-light.svg" alt="" width={127} height={22}/></Link>
    <nav className="hd-nav" aria-label="Main">
     {nav.map(([l,h])=><Link key={h} href={h} aria-current={on(h)?'page':undefined}>{l}</Link>)}
     <div className="hd-dd"><button type="button" aria-haspopup="true">Company<ChevronDown/></button>
