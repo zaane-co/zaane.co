@@ -154,3 +154,64 @@ body:has(.za) [data-edge-blur]{display:none}
 .za .cs-block ul,.za .cs-side ul{list-style:disc}
 .za .hero h1.pj-h1{max-width:none}
 .za #all .pj-tools{padding-top:32px}
+
+/* Contact */
+.za .ct-direct{display:grid;gap:10px;margin-top:40px}
+.za .ct-mail{display:inline-flex;align-items:center;gap:8px;font:400 24px/1.2 var(--head);letter-spacing:-.5px;justify-self:start;border-bottom:1px solid var(--ink);padding-bottom:4px}
+.za .ct-mail svg{width:20px;height:20px;transition:transform .2s}
+.za .ct-mail:hover{color:var(--accent);border-color:var(--accent)}
+.za .ct-mail:hover svg{transform:translate(2px,-2px)}
+.za .ct-line{font-size:16px;color:var(--mute)}
+.za .ct-socials{display:flex;flex-wrap:wrap;gap:18px;margin-top:6px}
+.za .ct-quote{margin-top:auto;padding-top:96px}
+.za .ct-quote blockquote{font:500 18px/26px var(--sans);letter-spacing:-.3px;max-width:470px}
+.za .ct-quote figcaption{display:flex;align-items:center;gap:12px;margin-top:18px}
+.za .ct-quote img{width:44px;height:44px;border-radius:4px;object-fit:cover}
+.za .ct-quote figcaption span{display:grid}
+.za .ct-quote b{font-weight:500;font-size:14px}
+.za .ct-quote small{color:var(--mute);font-size:13px}
+.za .ct-form{display:grid;gap:24px}
+.za .ct-tabs{display:inline-flex;justify-self:start;gap:6px}
+.za .ct-tabs button{padding:8px 14px;border-radius:4px;font:400 13px/16px var(--mono);text-transform:uppercase;color:var(--mute);box-shadow:0 0 0 1px var(--hair);background:var(--card)}
+.za .ct-tabs button:hover{color:var(--ink)}
+.za .ct-tabs button.is-on{background:var(--ink);color:#fff;box-shadow:none}
+
+/* The shared enquiry form, in the Accrue form style */
+.za .contact-form{display:flex;flex-direction:column;gap:20px}
+.za .contact-form label{display:flex;flex-direction:column;gap:9px;font-size:14px;font-weight:500}
+.za .contact-form .optional{font-weight:400;color:#9a9a9a;font-size:13px}
+.za .contact-form input:not([type="checkbox"]),.za .contact-form select,.za .contact-form textarea{width:100%;padding:9px 12px;border-radius:4px;background:var(--card);border:1px solid var(--edge);font-size:14px;line-height:20px;font-weight:400;outline:none;transition:border-color .2s,box-shadow .2s}
+.za .contact-form input::placeholder,.za .contact-form textarea::placeholder{color:#a3a3a3}
+.za .contact-form input:focus,.za .contact-form select:focus,.za .contact-form textarea:focus{border-color:#bdbdbd;box-shadow:0 0 0 3px rgba(14,11,10,.05)}
+.za .contact-form textarea{min-height:150px;resize:vertical}
+.za .contact-form select{appearance:none;-webkit-appearance:none;padding-right:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+.za .contact-form .consent{flex-direction:row;align-items:flex-start;gap:10px;font-weight:400;color:var(--mute);font-size:13px;line-height:20px}
+.za .contact-form .consent input{margin-top:3px;accent-color:var(--ink)}
+.za .contact-form .consent a{color:var(--ink);text-decoration:underline}
+.za .contact-form .honeypot{position:absolute;left:-9999px}
+.za .contact-form .studio-button{display:flex;justify-content:center;align-items:center;width:100%;padding:11px 21px;border-radius:4px;background:var(--ink);color:#fff;font:400 14px/20px var(--mono);text-transform:uppercase;transition:background .2s}
+.za .contact-form .studio-button:hover{background:#2a2524}
+.za .contact-form .studio-button:disabled{opacity:.6}
+.za .form-feedback{color:#b91c1c;font-size:14px}
+.za .form-feedback:empty{display:none}
+.za .form-success{display:grid;gap:12px;padding:28px;border-radius:6px;background:var(--card);box-shadow:0 0 0 1px var(--edge)}
+.za .form-success .eyebrow{font:400 12px/16px var(--mono);text-transform:uppercase;color:var(--accent)}
+.za .form-success h3{font-size:28px;line-height:34px}
+.za .form-success p{color:var(--mute)}
+.za .booking-frame{width:100%;height:640px;border:0;border-radius:6px;background:#fff}
+
+/* Three-step and link grids */
+.za .st-row.st-3{grid-template-columns:repeat(3,1fr)}
+.za .rt-grid{display:grid;grid-template-columns:repeat(4,1fr)}
+.za .rt-cell{display:grid;align-content:start;gap:10px;padding:32px 24px 40px;border-left:1px solid var(--line);transition:background .2s}
+.za .rt-cell:first-child{border-left:0;padding-left:0}
+.za .rt-cell:hover h3{color:var(--accent)}
+.za .rt-cell h3{font-size:22px;line-height:28px;letter-spacing:-.4px;transition:color .2s}
+.za .rt-cell p{color:var(--mute);font-size:14px;line-height:22px}
+@media(max-width:900px){
+ .za .st-row.st-3{grid-template-columns:1fr}
+ .za .rt-grid{grid-template-columns:1fr}
+ .za .rt-cell,.za .rt-cell:first-child{padding:24px 0 28px;border-left:0}
+ .za .rt-cell:nth-child(n+2){border-top:1px solid var(--line)}
+ .za .ct-quote{padding-top:48px}
+}
