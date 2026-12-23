@@ -102,8 +102,8 @@ body:has(.za) [data-edge-blur]{display:none}
 .zl.za .cs-block ul{display:grid;gap:12px;padding-left:20px}
 .zl.za .cs-block li::marker{color:var(--accent)}
 .zl.za .cs-img{width:100%;border-radius:6px;background:var(--panel)}
-.zl.za .cs-gallery{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.zl.za .cs-gallery img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;background:var(--panel)}
+.zl.za .cs-gallery{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+.zl.za .cs-gallery img{width:100%;height:auto;border-radius:6px;background:var(--panel)}
 .zl.za .cs-side{padding:64px 0 96px 32px;border-left:1px solid var(--line);display:grid;gap:28px;align-content:start;position:relative}
 .zl.za .cs-side h4{font:500 16px/22px var(--sans);letter-spacing:-.2px}
 .zl.za .cs-side p,.zl.za .cs-side li{margin-top:4px;color:var(--mute);font-size:14px;line-height:22px}
@@ -147,6 +147,7 @@ body:has(.za) [data-edge-blur]{display:none}
  .zl.za .cs-banner-over b{font-size:22px}
  .zl.za .cs-stat strong{font-size:30px}
  .zl.za .cs-gallery{grid-template-columns:1fr}
+ .zl.za .cs-banner img{height:auto;max-height:none}
 }
 .zl.za .pj-head>.tag{justify-self:start}
 /* Client logo files are drawn white for dark backgrounds; show them as solid dark marks here. */
@@ -372,3 +373,11 @@ body:has(.za) [data-edge-blur]{display:none}
 /* 404 */
 .zl.za .nf{min-height:52vh;display:flex;flex-direction:column;justify-content:center}
 .zl.za .nf-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:28px}
+/* Case study images open full screen on tap. */
+.zl.za img[data-zoom]{cursor:zoom-in}
+.iz{position:fixed;inset:0;z-index:1000;background:#0e0b0a;display:flex;align-items:center;justify-content:center;overflow:auto;touch-action:pan-x pan-y pinch-zoom;-webkit-overflow-scrolling:touch}
+.iz img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in;border-radius:0}
+.iz.iz-full{display:block}
+.iz.iz-full img{max-width:none;max-height:none;width:auto;height:auto;cursor:zoom-out}
+.iz-close{position:fixed;top:14px;right:14px;z-index:1;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:50%;background:#fff;color:#0e0b0a;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.iz-close svg{width:20px;height:20px}

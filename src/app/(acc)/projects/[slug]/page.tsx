@@ -5,6 +5,7 @@ import {records} from '@/lib/content';
 import {safeUrl} from '@/lib/cms';
 import {Copy} from '@/components/PageParts';
 import {Cta} from '@/components/zaane-acc/ui';
+import {ImageZoom} from '@/components/zaane-acc/ImageZoom';
 
 export async function generateMetadata({params}:{params:Promise<{slug:string}>}){
  const {slug}=await params;const row=(await records('projects')).find(r=>r.slug===slug);
@@ -31,8 +32,9 @@ export default async function Page({params}:{params:Promise<{slug:string}>}){
  const [first,...rest]=images;
 
  return <>
+  <ImageZoom/>
   <section className="sec">
-   {cover&&<div className="wrap cs-banner"><img src={cover} alt={text(row.title)}/><span className="cs-banner-over"><b>{text(row.client_name)||text(row.title)}</b>{rate!=null&&Number.isFinite(rate)&&<span className="cs-stat"><strong>{rate}%</strong><small>Client satisfaction</small></span>}</span></div>}
+   {cover&&<div className="wrap cs-banner"><img src={cover} alt={text(row.title)} data-zoom=""/><span className="cs-banner-over"><b>{text(row.client_name)||text(row.title)}</b>{rate!=null&&Number.isFinite(rate)&&<span className="cs-stat"><strong>{rate}%</strong><small>Client satisfaction</small></span>}</span></div>}
    <div className="wrap cs-head">
     <Link href="/projects" className="link-mono cs-back"><ArrowLeft/>Back</Link>
     <h1>{text(row.title)}</h1>
@@ -43,9 +45,9 @@ export default async function Page({params}:{params:Promise<{slug:string}>}){
   <section className="sec"><div className="wrap cs-body">
    <article className="cs-main">
     {goal&&<div className="cs-block"><h2>The goal</h2><p>{goal}</p></div>}
-    {first&&<img className="cs-img" src={first} alt={`${text(row.title)}, project visual 1`} loading="lazy"/>}
+    {first&&<img className="cs-img" data-zoom="" src={first} alt={`${text(row.title)}, project visual 1`} loading="lazy"/>}
     {achieved&&<div className="cs-block"><h2>What we built</h2>{list.length>1?<ul>{list.map((p,n)=><li key={n}>{p}</li>)}</ul>:<Copy text={achieved}/>}</div>}
-    {rest.length>0&&<div className="cs-gallery">{rest.map((src,n)=><img key={n} src={src} alt={`${text(row.title)}, project visual ${n+2}`} loading="lazy"/>)}</div>}
+    {rest.length>0&&<div className="cs-gallery">{rest.map((src,n)=><img key={n} data-zoom="" src={src} alt={`${text(row.title)}, project visual ${n+2}`} loading="lazy"/>)}</div>}
    </article>
    <aside className="cs-side">
     {facts.map(([k,v])=><div key={k}><h4>{k}</h4><p>{v}</p></div>)}
