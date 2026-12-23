@@ -1,190 +1,155 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Instrument_Serif } from "next/font/google";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { pageCopy, records, settings } from "@/lib/content";
 import { safeUrl } from "@/lib/cms";
+import "./about.css";
+
+const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: "italic", variable: "--font-av-serif" });
 
 export const metadata = {
   title: "About | Zaane",
-  description: "An independent studio bringing design, development and product thinking together.",
+  description: "Zaane is an independent design and development studio. Who we are, why we exist, who we serve and how we work.",
 };
 
-const fallbackImages = {
-  hero: "https://images.unsplash.com/photo-1739056238917-d89cd05c48d5?w=2000&q=80&auto=format&fit=max",
-  storyOne: "https://images.unsplash.com/photo-1747191092806-c7da11881986?w=1400&q=80&auto=format&fit=max",
-  storyTwo: "https://images.unsplash.com/photo-1604854574958-59047362c165?w=1400&q=80&auto=format&fit=max",
-};
+const fallbackHero = "https://images.unsplash.com/photo-1739056238917-d89cd05c48d5?w=2400&q=80&auto=format&fit=max";
 
-const capabilities = [
-  ["Design", "Brand & interface"],
-  ["Development", "Web & mobile"],
-  ["MVPs", "Idea to launch"],
-  ["Strategy", "Scope & roadmap"],
-  ["Support", "After launch"],
+const principles = [
+  ["Start with the business", "Every project begins with what you are trying to achieve, not the brief. We listen first, so the work answers the right problem."],
+  ["Build less, build it well", "We focus on the few decisions that shape a product, then refine them until they feel obvious and simple to use."],
+  ["Stay close to the work", "You talk directly to the people designing and building. No layers, no hand-offs, nothing lost along the way."],
 ];
 
-const clients = [
-  ["Etivio", "Frame 99.svg"],
-  ["FlatPurse Flow", "Frame 100.svg"],
-  ["Runner", "Frame 101.svg"],
-  ["Studio Mudiaga", "Frame 102.svg"],
-  ["Hayyaa", "Frame 104.svg"],
-  ["Emerging Leaders Africa", "Frame 110.svg"],
+const steps = [
+  ["Discovery", "1-2 weeks", "We get close to your business, your users and what success looks like, and agree the constraints that matter."],
+  ["Strategy", "1 week", "Discovery becomes a shared plan: scope, technical approach and a roadmap with milestones you can hold us to."],
+  ["Design", "2-3 weeks", "We map the journeys, shape the experience and prototype the details before production code is written."],
+  ["Development", "3-5 weeks", "Short cycles, open conversations and working software throughout. You stay involved as it takes shape."],
+  ["Launch", "1 week+", "We get you live, support the handover and stay close. It is the start of what comes next, not the end."],
 ];
 
-const services = [
-  ["Graphics & Brand Design", "Identity & guidelines", "Design"],
-  ["UI/UX Design", "Research & prototyping", "Design"],
-  ["Web Development", "Responsive builds & CMS", "Development"],
-  ["App Development", "iOS, Android & cross-platform", "Development"],
-  ["MVP Development", "Scoping & launch", "Product"],
-];
-
-function Label({ name, index, dark }: { name: string; index: string; dark?: boolean }) {
-  return (
-    <div className={`ab-label${dark ? " is-dark" : ""}`}>
-      <span>/ {name}</span>
-      <span>({index})</span>
-    </div>
-  );
-}
-
-function Pill({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link href={href} className="ab-pill">
-      {children}
-      <Plus size={15} strokeWidth={1.6} />
-    </Link>
-  );
-}
+const placeholders = ["Design", "Development", "Product", "Client care"];
 
 export default async function Page() {
   const [team, config] = await Promise.all([records("team_members"), settings()]);
-  const image = (key: string, fallback: string) => safeUrl(config[key]) || fallback;
-  const [intro, approach, clientsIntro, teamIntro, story] = await Promise.all([
-    pageCopy("about", "intro", "We're a design and development studio built on the belief that good ideas deserve a fair start."),
-    pageCopy("about", "approach", "Every project begins with understanding. We take the time to listen, question, and uncover what truly matters. From there, we design and build with focus, removing anything that doesn't serve the goal."),
-    pageCopy("about", "clients", "From early-stage founders to growing businesses, every relationship is built on trust, clear communication, and a shared goal."),
-    pageCopy("about", "team", "Every project is shaped by close collaboration and a shared commitment to work that is useful and well made."),
-    pageCopy("about", "story", "Too many good ideas stall between the pitch and the product. We set out to build something different, a studio that brings design, development and product thinking together so founders can move from idea to launch with confidence."),
+  const [intro, mission, vision, serve] = await Promise.all([
+    pageCopy("about", "intro", "Zaane is an independent design and development studio. We help founders and growing businesses turn ideas into brands, websites, apps and working products, and we stay with them long after launch."),
+    pageCopy("about", "mission", "To give good ideas a fair start, by bringing design, development and product thinking into one small team that builds with you."),
+    pageCopy("about", "vision", "A future where any ambitious team, wherever it starts, can ship products that feel world class."),
+    pageCopy("about", "serve", "Founders taking an idea to launch, growing businesses that have outgrown their tools, and organisations that need a partner who designs and builds."),
   ]);
-  const marquee = [...capabilities, ...capabilities];
+  const hero = safeUrl(config.about_hero_image) || fallbackHero;
 
   return (
-    <main id="main" className="ab">
-      <section className="ab-hero">
-        <div className="ab-hero-top">
-          <h1>About us.</h1>
-          <p>{intro}</p>
+    <main id="main" className={`av ${serif.variable}`}>
+      <section className="av-hero av-wrap">
+        <span className="av-tag">(About)</span>
+        <h1>
+          Small team,
+          <br />
+          serious products.
+        </h1>
+        <p>{intro}</p>
+      </section>
+
+      <img className="av-bleed" src={hero} alt="" />
+
+      <section className="av-wrap av-block">
+        <div className="av-head">
+          <span>How we work</span>
+          <span className="av-muted">(Principles)</span>
         </div>
-        <div className="ab-hero-meta">
-          <div className="ab-marquee" aria-hidden="true">
-            <div className="ab-marquee-track">
-              {marquee.map(([strong, rest], i) => (
-                <span key={i}>
-                  <b>{strong}</b> {rest}
-                  <i>/</i>
-                </span>
+        <div className="av-cols">
+          {principles.map(([title, text], i) => (
+            <article key={title}>
+              <span className="av-num">0{i + 1}</span>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="av-wrap av-block">
+        <div className="av-head">
+          <span>Why we exist</span>
+          <span className="av-muted">(Purpose)</span>
+        </div>
+        {[
+          ["Mission", mission],
+          ["Vision", vision],
+          ["Who we serve", serve],
+        ].map(([label, text]) => (
+          <div key={label} className="av-purpose">
+            <span>{label}</span>
+            <p>{text}</p>
+          </div>
+        ))}
+      </section>
+
+      <section className="av-wrap av-block">
+        <div className="av-head">
+          <span>The people behind the work</span>
+          <Link href="/careers" className="av-link">
+            Work with us <ArrowRight size={16} strokeWidth={1.6} />
+          </Link>
+        </div>
+        <div className="av-team">
+          {team.length > 0
+            ? team.map((m) => (
+                <figure key={m.id}>
+                  <div className="av-photo">
+                    {safeUrl(m.photo_url) ? <img src={safeUrl(m.photo_url)} alt={String(m.name)} loading="lazy" /> : <b>{String(m.name).charAt(0)}</b>}
+                  </div>
+                  <figcaption>
+                    <strong>{String(m.name)}</strong>
+                    <span>{String(m.role)}</span>
+                  </figcaption>
+                </figure>
+              ))
+            : placeholders.map((role) => (
+                <figure key={role}>
+                  <div className="av-photo">
+                    <b>Z</b>
+                  </div>
+                  <figcaption>
+                    <strong>Profile coming soon</strong>
+                    <span>{role}</span>
+                  </figcaption>
+                </figure>
               ))}
-            </div>
-          </div>
-          <div className="ab-hero-sign">
-            <span>Design. Development. MVPs.</span>
-            <strong>© Zaane Studio</strong>
-          </div>
-        </div>
-        <img className="ab-hero-image" src={image("about_hero_image", fallbackImages.hero)} alt="" />
-      </section>
-
-      <section className="ab-section">
-        <Label name="Approach" index="01" />
-        <h2 className="ab-title">
-          Designed with clarity. <span>Built with purpose.</span>
-        </h2>
-        <div className="ab-row">
-          <p className="ab-lead">{approach}</p>
-          <Pill href="/projects">Our work</Pill>
         </div>
       </section>
 
-      <section className="ab-section">
-        <Label name="Our clients" index="02" />
-        <div className="ab-clients">
-          <div className="ab-clients-copy">
-            <h3>We&rsquo;ve partnered with founders and brands to build work that is clear, useful, and built to last.</h3>
-            <p>{clientsIntro}</p>
+      <section className="av-dark">
+        <div className="av-wrap">
+          <div className="av-dark-top">
+            <span className="av-tag">(Process)</span>
+            <h2>From first call to launch, one conversation, so nothing gets lost between strategy and craft.</h2>
           </div>
-          <div className="ab-logo-frame">
-            {clients.map(([name, file]) => (
-              <figure key={name} className="ab-logo-card">
-                <figcaption>{name}</figcaption>
-                <img src={`/client icons/${encodeURIComponent(file)}`} alt={name} loading="lazy" />
-              </figure>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="ab-section">
-        <Label name="Capabilities" index="03" />
-        <h2 className="ab-title">
-          Services &amp; Disciplines <span>({services.length})</span>
-        </h2>
-        <div className="ab-table">
-          {services.map(([title, focus, discipline], i) => (
-            <div key={title} className="ab-table-row">
-              <span>0{i + 1}</span>
-              <strong>{title}</strong>
-              <span>{focus}</span>
-              <span>{discipline}</span>
+          {steps.map(([title, time, text], i) => (
+            <div key={title} className="av-step">
+              <span className="av-num">0{i + 1}</span>
+              <h3>{title}</h3>
+              <span className="av-time">{time}</span>
+              <p>{text}</p>
             </div>
           ))}
         </div>
       </section>
 
-      <section className="ab-team">
-        <Label name="Our team" index="04" dark />
-        <h2 className="ab-title">We&rsquo;re a group of designers, developers, and product thinkers.</h2>
-        <div className="ab-row">
-          <p className="ab-lead">{teamIntro}</p>
-          <Pill href="/careers">Join us</Pill>
-        </div>
-        {team.length > 0 ? (
-          <div className="ab-team-grid">
-            {team.map((member) => (
-              <figure key={member.id} className="ab-team-card">
-                {safeUrl(member.photo_url) && <img src={safeUrl(member.photo_url)} alt={String(member.name)} loading="lazy" />}
-                <figcaption>
-                  <strong>{String(member.name)}</strong>
-                  <span>{String(member.role)}</span>
-                </figcaption>
-              </figure>
-            ))}
+      <section className="av-cta">
+        <div className="av-wrap">
+          <h2>
+            Have something in mind?
+            <em>Let&rsquo;s give it a fair start.</em>
+          </h2>
+          <div className="av-cta-row">
+            <a href="mailto:hello@zaane.co">
+              hello@zaane.co <ArrowUpRight size={34} strokeWidth={1.6} />
+            </a>
+            <span>Replies within two working days</span>
           </div>
-        ) : (
-          <p className="ab-team-empty">Team profiles are on the way. Talk to us to meet the people who will work on your project.</p>
-        )}
-      </section>
-
-      <section className="ab-section">
-        <Label name="Our story" index="05" />
-        <h2 className="ab-title ab-title-stack">
-          Zaane was born from a belief that
-          <span>good ideas deserve a fair start.</span>
-        </h2>
-        <p className="ab-lead">{story}</p>
-        <div className="ab-gallery">
-          <figure>
-            <figcaption>
-              Idea <span>(01)</span>
-            </figcaption>
-            <img src={image("about_story_image_1", fallbackImages.storyOne)} alt="" loading="lazy" />
-          </figure>
-          <figure>
-            <figcaption>
-              Launch <span>(02)</span>
-            </figcaption>
-            <img src={image("about_story_image_2", fallbackImages.storyTwo)} alt="" loading="lazy" />
-          </figure>
         </div>
       </section>
     </main>
